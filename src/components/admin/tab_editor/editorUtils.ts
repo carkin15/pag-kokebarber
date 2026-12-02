@@ -1,54 +1,20 @@
-import { AnimalKind, IconName } from "../../../types/project";
+import { IconName } from "../../../types/project";
 
-export const ICON_OPTIONS: { value: IconName; label: string }[] = [
-  { value: "heart", label: "Corazón" },
-  { value: "book", label: "Libro / Cuento" },
-  { value: "puppet", label: "Títeres" },
-  { value: "palette", label: "Arte / Pintura" },
-  { value: "lotus", label: "Yoga / Calma" },
-  { value: "game", label: "Juego" },
-  { value: "apple", label: "Colación" },
-  { value: "flag", label: "Bandera / Cierre" },
-  { value: "shield", label: "Escudo / Prevención" },
-  { value: "spark", label: "Estrella / Amabilidad" },
-  { value: "check", label: "Check / Respeto" },
-  { value: "users", label: "Grupo / Solidaridad" },
+export const SERVICE_ICON_OPTIONS: { value: IconName; label: string }[] = [
+  { value: "scissors", label: "Tijeras (Corte)" },
+  { value: "razor", label: "Navaja (Barba)" },
+  { value: "crown", label: "Corona (Combo / VIP)" },
+  { value: "spark", label: "Estrella (Cejas / Detalle)" },
+  { value: "star", label: "Destacado" },
+  { value: "check", label: "Clásico" },
+  { value: "shield", label: "Tratamiento Capilar" },
 ];
 
-export const ANIMAL_KIND_OPTIONS: { value: AnimalKind; label: string }[] = [
-  { value: "picaflor", label: "Picaflor" },
-  { value: "zorzal", label: "Zorzal" },
-  { value: "mirlo", label: "Mirlo" },
-  { value: "tenca", label: "Tenca" },
-  { value: "condor", label: "Cóndor" },
-  { value: "halcon", label: "Halcón" },
-  { value: "puma", label: "Puma" },
-  { value: "zorro", label: "Zorro" },
-  { value: "vizcacha", label: "Vizcacha" },
-  { value: "cururo", label: "Cururo" },
-  { value: "degu", label: "Degú" },
-  { value: "culebra", label: "Culebra" },
-  { value: "libelula", label: "Libélula" },
-  { value: "mariposa", label: "Mariposa" },
-  { value: "gallo", label: "Gallo" },
-];
-
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error(`No se pudo leer ${file.name}`));
-      }
-    };
-    reader.onerror = () => reject(new Error(`Error al leer ${file.name}`));
-    reader.readAsDataURL(file);
-  });
-}
-
-export function compressImageFile(file: File, maxSize = 600, quality = 0.82): Promise<string> {
+export function compressImageFile(
+  file: File,
+  maxSize = 800,
+  quality = 0.84
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

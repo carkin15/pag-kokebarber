@@ -1,16 +1,24 @@
 ﻿import { useEffect, useState } from "react";
-import { AuthUserProfile } from "../../services/authService";
 import { SiteConfig } from "../../types/project";
+import { BrandMark } from "../common/BrandMark";
 import { Icon } from "../common/Icon";
+
+const NAV_ITEMS = [
+  { id: "inicio", label: "Inicio" },
+  { id: "quienes-somos", label: "Quiénes somos" },
+  { id: "galeria", label: "Galería" },
+  { id: "servicios", label: "Servicios" },
+  { id: "testimonios", label: "Opiniones" },
+  { id: "reservas", label: "Reservas" },
+  { id: "contacto", label: "Contacto" },
+];
 
 export function Navbar({
   config,
-  currentUser,
-  onOpenAuth,
+  activeSection,
 }: {
   config: SiteConfig;
-  currentUser: AuthUserProfile | null;
-  onOpenAuth: () => void;
+  activeSection: string;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -20,53 +28,31 @@ export function Navbar({
     return () => window.removeEventListener("hashchange", close);
   }, []);
 
-  const buttonLabel = !currentUser
-    ? "Iniciar sesión"
-    : currentUser.role === "admin"
-    ? "Panel Profe"
-    : "Mi Panel";
-
   return (
     <header className="topbar">
       <div className="nav-wrap">
-        <a
-          className="brand flex items-center gap-2.5"
-          href="#inicio"
-          aria-label={`${config.brandName}, ir al inicio`}
-        >
-          {config.logoUrl && (
-            <img
-              src={config.logoUrl}
-              alt={config.brandName}
-              className="w-10 h-10 rounded-full object-cover object-center border border-slate-200 shrink-0"
-            />
-          )}
-          <span>
-            <strong>{config.brandName}</strong>
-            <small>{config.brandTagline}</small>
-          </span>
-        </a>
+        <BrandMark
+          brandName={config.brandName}
+          tagline={config.brandTagline}
+          logoUrl={config.logoUrl}
+        />
+
         <nav
           className={menuOpen ? "nav-links open" : "nav-links"}
           aria-label="Navegación principal"
         >
-          <a href="#inicio">Inicio</a>
-          <a href="#que-hacemos">¿Qué hacemos?</a>
-          <a href="#personajes">Personajes</a>
-          <a href="#actividades">Actividades</a>
-          <a href="#reservas">Reservas</a>
-          <a href="#contacto">Contacto</a>
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              onOpenAuth();
-            }}
-            className="text-xs font-bold px-3.5 py-2 rounded-full bg-[#bee3f8] text-[#2d3748] hover:bg-[#98d8aa] transition cursor-pointer"
-          >
-            {buttonLabel}
-          </button>
+          {NAV_ITEMS.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              onClick={() => setMenuOpen(false)}
+              className={activeSection === item.id ? "active" : ""}
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
+
         <button
           className="menu-button"
           onClick={() => setMenuOpen(!menuOpen)}

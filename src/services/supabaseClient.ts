@@ -13,7 +13,7 @@ export const supabase = hasSupabase
   : null;
 
 export function getBookingSessionToken(): string {
-  const key = "amarce_booking_session_token";
+  const key = "kokebarber_booking_session_token";
   try {
     let token = sessionStorage.getItem(key);
     if (!token) {

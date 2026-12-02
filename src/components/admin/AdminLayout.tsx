@@ -1,51 +1,46 @@
 ﻿import { useEffect, useState } from "react";
 import {
-  ActivityItem,
   BookingItem,
-  CharacterItem,
+  GalleryItem,
+  ServiceItem,
   SiteConfig,
   SiteMetrics,
   TestimonialItem,
-  ValueItem,
 } from "../../types/project";
 import { AdminTab, TabInicio } from "./TabInicio";
 import { TabCitas } from "./TabCitas";
 import { TabEditor } from "./TabEditor";
 import { TabDashboard } from "./TabDashboard";
 
-const INACTIVITY_SECONDS = 3 * 60; // 3 minutos
+const INACTIVITY_SECONDS = 3 * 60;
 
 export function AdminLayout({
   config,
-  characters,
-  activities,
-  values,
+  gallery,
+  services,
   bookings,
   testimonials,
   metrics,
   onSaveConfig,
-  onSaveCharacters,
-  onSaveActivities,
-  onSaveValues,
+  onSaveGallery,
+  onSaveServices,
   onUpdateBookings,
   onUpdateTestimonials,
   onLogout,
   onExitAdmin,
 }: {
   config: SiteConfig;
-  characters: CharacterItem[];
-  activities: ActivityItem[];
-  values: ValueItem[];
+  gallery: GalleryItem[];
+  services: ServiceItem[];
   bookings: BookingItem[];
   testimonials: TestimonialItem[];
   metrics: SiteMetrics;
   onSaveConfig: (c: SiteConfig) => void | Promise<unknown>;
-  onSaveCharacters: (
-    list: CharacterItem[],
+  onSaveGallery: (
+    list: GalleryItem[],
     onProgress?: (percent: number, detail: string) => void
   ) => void | Promise<unknown>;
-  onSaveActivities: (list: ActivityItem[]) => void | Promise<unknown>;
-  onSaveValues: (list: ValueItem[]) => void | Promise<unknown>;
+  onSaveServices: (list: ServiceItem[]) => void | Promise<unknown>;
   onUpdateBookings: (list: BookingItem[]) => void;
   onUpdateTestimonials: (list: TestimonialItem[]) => void;
   onLogout: () => void;
@@ -88,24 +83,29 @@ export function AdminLayout({
   const formattedIdleTimer = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 
   const tabs: { id: AdminTab; label: string }[] = [
-    { id: "inicio", label: "1. Inicio" },
-    { id: "citas", label: `2. Citas (${bookings.length})` },
-    { id: "editor", label: "3. Editor de Página" },
-    { id: "dashboard", label: "4. Dashboard" },
+    { id: "inicio", label: "1. Agenda Semanal" },
+    { id: "citas", label: `2. Reservas (${bookings.length})` },
+    { id: "editor", label: "3. Editar Página" },
+    { id: "dashboard", label: "4. Opiniones y Stats" },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-[#2d3748]">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div className="min-h-screen bg-[#0a0a0a] text-[#f5f5f5]">
+      <header className="bg-[#141414] border-b border-[#d4af37]/25 sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="px-3 py-1 rounded-full bg-[#2d3748] text-white text-xs font-extrabold">
-              MANAGER
+            <span className="px-3 py-1 rounded-full bg-[#b91c1c] border border-[#d4af37]/50 text-white text-xs font-bold uppercase">
+              ADMIN
             </span>
-            <strong className="text-lg">{config.brandName}</strong>
+            <strong
+              style={{ fontFamily: "var(--heading)" }}
+              className="text-lg tracking-wide text-[#f5f5f5]"
+            >
+              {config.brandName}
+            </strong>
             <span
               title="Cierre automático por inactividad (3 min)"
-              className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold"
+              className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[#a3a3a3] text-[11px] font-semibold"
             >
               ⏱ {formattedIdleTimer}
             </span>
@@ -119,8 +119,8 @@ export function AdminLayout({
                 onClick={() => setActiveTab(t.id)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
                   activeTab === t.id
-                    ? "bg-[#ff7a6e] text-white"
-                    : "bg-slate-100 text-[#2d3748] hover:bg-[#bee3f8]"
+                    ? "bg-[#b91c1c] text-white border border-[#d4af37]/50"
+                    : "bg-[#191919] text-[#a3a3a3] hover:text-white border border-white/10"
                 }`}
               >
                 {t.label}
@@ -132,16 +132,16 @@ export function AdminLayout({
             <button
               type="button"
               onClick={onExitAdmin}
-              className="text-xs font-extrabold px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 cursor-pointer"
+              className="text-xs font-bold px-3.5 py-2 rounded-xl border border-[#d4af37]/40 text-[#d4af37] hover:bg-[#d4af37]/10 cursor-pointer"
             >
-              Ver Web Pública ↗
+              Ver Web ↗
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="text-xs font-extrabold px-3.5 py-2 rounded-xl bg-[#ff7a6e]/15 hover:bg-[#ff7a6e] text-[#b83227] hover:text-white transition cursor-pointer"
+              className="text-xs font-bold px-3.5 py-2 rounded-xl bg-[#b91c1c]/20 hover:bg-[#b91c1c] text-red-200 hover:text-white transition cursor-pointer"
             >
-              Cerrar sesión
+              Salir
             </button>
           </div>
         </div>
@@ -162,13 +162,11 @@ export function AdminLayout({
         {activeTab === "editor" && (
           <TabEditor
             config={config}
-            characters={characters}
-            activities={activities}
-            values={values}
+            gallery={gallery}
+            services={services}
             onSaveConfig={onSaveConfig}
-            onSaveCharacters={onSaveCharacters}
-            onSaveActivities={onSaveActivities}
-            onSaveValues={onSaveValues}
+            onSaveGallery={onSaveGallery}
+            onSaveServices={onSaveServices}
           />
         )}
         {activeTab === "dashboard" && (
@@ -183,4 +181,3 @@ export function AdminLayout({
     </div>
   );
 }
-

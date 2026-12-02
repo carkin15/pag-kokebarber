@@ -34,21 +34,19 @@ export function SubTabLogo({
     setIsBusy(true);
     setProgress(40, `Optimizando logo: ${file.name}...`);
     try {
-      const dataUrl = await compressImageFile(file, 400, 0.85);
+      const dataUrl = await compressImageFile(file, 600, 0.9);
       setProgress(80, "Guardando logo...");
       const updated = { ...formConfig, logoUrl: dataUrl };
       setFormConfig(updated);
       await onSaveSection("Logo", updated);
       setProgress(100, "Logo guardado.");
-      showSaved("✓ Logo actualizado y guardado.");
+      showSaved("✓ Logo oficial actualizado.");
     } catch (err) {
       showError(
-        `No se pudo cargar el logo "${file.name}": ${err instanceof Error ? err.message : "Error desconocido"}.`
+        `No se pudo cargar el logo: ${err instanceof Error ? err.message : "Error"}.`
       );
     } finally {
-      setTimeout(() => {
-        setProgress(0, "");
-      }, 600);
+      setTimeout(() => setProgress(0, ""), 600);
       setIsBusy(false);
     }
   }
@@ -60,12 +58,13 @@ export function SubTabLogo({
   }
 
   return (
-    <div className="p-6 rounded-3xl bg-white border border-slate-200 grid gap-5">
+    <div className="p-6 rounded-3xl bg-[#141414] border border-white/10 grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl text-[#2d3748]">Apartado de Logo</h2>
-          <p className="text-xs text-slate-500">
-            Usa una imagen cuadrada (1:1, ej. 512x512 px en PNG o WebP) para que se vea completa en el círculo.
+          <h2 className="text-2xl text-[#f5f5f5]">Logo de la Barbería</h2>
+          <p className="text-xs text-[#a3a3a3]">
+            Sube el emblema de Koke Barber en PNG o WebP (se mostrará en la barra superior y en la
+            portada).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -74,7 +73,7 @@ export function SubTabLogo({
               type="button"
               disabled={isBusy}
               onClick={() => void handleRemoveLogo()}
-              className="px-4 py-2 rounded-xl bg-[#ff7a6e]/15 hover:bg-[#ff7a6e] text-[#ff7a6e] hover:text-white text-xs font-extrabold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#b91c1c]/20 text-red-300 text-xs font-bold cursor-pointer"
             >
               Quitar logo
             </button>
@@ -91,60 +90,37 @@ export function SubTabLogo({
       </div>
 
       <div className="grid md:grid-cols-[auto_1fr] gap-6 items-center">
-        <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-slate-200 bg-[#bee3f8]/40 grid place-items-center shrink-0">
+        <div className="w-28 h-28 rounded-2xl overflow-hidden border border-[#d4af37]/50 bg-[#0a0a0a] grid place-items-center shrink-0 p-2">
           {formConfig.logoUrl ? (
             <img
               src={formConfig.logoUrl}
               alt={formConfig.brandName}
-              className="w-full h-full object-cover object-center"
+              className="w-full h-full object-contain"
             />
           ) : (
-            <span className="text-xs font-extrabold text-[#2d3748] text-center px-2">
+            <span className="text-xs font-bold text-[#d4af37] text-center">
               {formConfig.brandName}
             </span>
           )}
         </div>
 
-        <div className="grid gap-3 text-xs">
-          <label className="border border-dashed border-slate-300 rounded-2xl p-4 bg-slate-50/70 hover:bg-slate-50 cursor-pointer flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-extrabold text-[#2d3748]">
-                {formConfig.logoUrl ? "Cambiar imagen del logo" : "Subir imagen del logo"}
-              </p>
-              <p className="text-slate-500">PNG o WebP cuadrado (1:1) recomendado</p>
-            </div>
-            <span className="px-3.5 py-2 rounded-xl bg-[#2d3748] text-white font-bold">
-              Elegir archivo
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => void handleLogoUpload(e)}
-              className="hidden"
-            />
-          </label>
-
-          <div className="grid sm:grid-cols-2 gap-3">
-            <label className="grid gap-1 font-bold">
-              Nombre de la Marca
-              <input
-                value={formConfig.brandName}
-                onChange={(e) => setFormConfig({ ...formConfig, brandName: e.target.value })}
-                className="border rounded-xl px-3 py-2 font-normal"
-              />
-            </label>
-            <label className="grid gap-1 font-bold">
-              Bajada del Logo
-              <input
-                value={formConfig.brandTagline}
-                onChange={(e) =>
-                  setFormConfig({ ...formConfig, brandTagline: e.target.value })
-                }
-                className="border rounded-xl px-3 py-2 font-normal"
-              />
-            </label>
+        <label className="border border-dashed border-[#d4af37]/40 rounded-2xl p-5 bg-[#191919] hover:border-[#d4af37] cursor-pointer flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <p className="font-bold text-[#f5f5f5]">
+              {formConfig.logoUrl ? "Cambiar imagen del logo" : "Subir imagen del logo"}
+            </p>
+            <p className="text-[#a3a3a3] mt-0.5">PNG, JPG o WebP recomendado</p>
           </div>
-        </div>
+          <span className="px-4 py-2 rounded-xl bg-[#b91c1c] text-white font-bold">
+            Elegir archivo
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => void handleLogoUpload(e)}
+            className="hidden"
+          />
+        </label>
       </div>
     </div>
   );

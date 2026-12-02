@@ -2,9 +2,9 @@
 import { sendBookingEmails } from "../../services/emailService";
 import { storageService } from "../../services/storageService";
 import {
-  ActivityItem,
   BookingItem,
   OnlinePaymentProvider,
+  ServiceItem,
   SiteConfig,
 } from "../../types/project";
 import { Icon } from "../common/Icon";
@@ -14,11 +14,6 @@ interface DateOption {
   shortDate: string;
   fullLabel: string;
   dayOfWeek: number;
-}
-
-interface ChildEntry {
-  name: string;
-  age: string;
 }
 
 const COUNTRY_CODES = [
@@ -40,35 +35,10 @@ const TYPO_DOMAIN_SUGGESTIONS: Record<string, string> = {
   "yaho.com": "yahoo.com",
 };
 
-const INSTITUTION_KEYWORDS = [
-  "colegio",
-  "escuela",
-  "jardin",
-  "jardín",
-  "sala cuna",
-  "liceo",
-  "instituto",
-  "academ",
-  "educacion",
-  "educación",
-  "parvular",
-  "párvular",
-];
-
 function isValidPersonName(value: string): boolean {
   const trimmed = value.trim();
   if (trimmed.length < 2) return false;
   return /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/.test(trimmed);
-}
-
-function isValidInstitutionName(value: string): boolean {
-  const trimmed = value.trim();
-  if (trimmed.length < 5) return false;
-  const words = trimmed.split(/\s+/).filter(Boolean);
-  if (words.length < 2) return false;
-  if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .'-]+$/.test(trimmed)) return false;
-  const lower = trimmed.toLowerCase();
-  return INSTITUTION_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
 async function verifyEmailExists(email: string): Promise<{ valid: boolean; error?: string }> {
@@ -82,7 +52,7 @@ async function verifyEmailExists(email: string): Promise<{ valid: boolean; error
   if (TYPO_DOMAIN_SUGGESTIONS[domain]) {
     return {
       valid: false,
-      error: `¿Quisiste escribir ${trimmed.split("@")[0]}@${TYPO_DOMAIN_SUGGESTIONS[domain]}? Revisa el dominio del correo.`,
+      error: `¿Quisiste escribir ${trimmed.split("@")[0]}@${TYPO_DOMAIN_SUGGESTIONS[domain]}? Revisa el dominio.`,
     };
   }
 
@@ -96,46 +66,37 @@ async function verifyEmailExists(email: string): Promise<{ valid: boolean; error
       if (!Array.isArray(data.Answer) || data.Answer.length === 0) {
         return {
           valid: false,
-          error: `El dominio "@${domain}" no parece tener correo activo. Verifica que el correo exista.`,
+          error: `El dominio "@${domain}" no parece tener correo activo. Verifica tu correo.`,
         };
       }
     }
   } catch {
-    // Si falla la consulta DNS por red, mantenemos la validación sintáctica y de dominios
+    // Continuar si falla red DNS
   }
 
   return { valid: true };
 }
 
-function getGroupedDatesByColumn(type: "family" | "school", weeksAhead = 5) {
-  const columns =
-    type === "family"
-      ? [
-          { dow: 5, title: "Viernes" },
-          { dow: 6, title: "Sábado" },
-          { dow: 0, title: "Domingo" },
-        ]
-      : [
-          { dow: 2, title: "Martes" },
-          { dow: 3, title: "Miércoles" },
-        ];
-
+// Días disponibles: Martes (2) a Sábado (6)
+function getUpcomingBarberDates(daysAhead = 21): DateOption[] {
   const today = new Date();
   today.setHours(12, 0, 0, 0);
 
-  const rawDates: DateOption[] = [];
-  for (let i = 1; i <= weeksAhead * 7; i++) {
+  const list: DateOption[] = [];
+  for (let i = 0; i < daysAhead; i++) {
     const candidate = new Date(today);
     candidate.setDate(today.getDate() + i);
     const dow = candidate.getDay();
 
-    if (columns.some((c) => c.dow === dow)) {
+    // Martes a Sábado (2, 3, 4, 5, 6)
+    if (dow >= 2 && dow <= 6) {
       const yyyy = candidate.getFullYear();
       const mm = String(candidate.getMonth() + 1).padStart(2, "0");
       const dd = String(candidate.getDate()).padStart(2, "0");
       const value = `${yyyy}-${mm}-${dd}`;
 
       const shortDate = candidate.toLocaleDateString("es-CL", {
+        weekday: "short",
         day: "numeric",
         month: "short",
       });
@@ -147,82 +108,79 @@ function getGroupedDatesByColumn(type: "family" | "school", weeksAhead = 5) {
       });
       const fullLabel = rawFull.charAt(0).toUpperCase() + rawFull.slice(1);
 
-      rawDates.push({ value, shortDate, fullLabel, dayOfWeek: dow });
+      list.push({ value, shortDate, fullLabel, dayOfWeek: dow });
     }
   }
-
-  return columns.map((col) => ({
-    ...col,
-    dates: rawDates.filter((d) => d.dayOfWeek === col.dow).slice(0, weeksAhead),
-  }));
+  return list;
 }
 
-function getTimeSlotsForDay(type: "family" | "school", dayOfWeek: number | null): string[] {
+function getTimeSlotsForDay(dayOfWeek: number | null): string[] {
   if (dayOfWeek === null) return [];
-  if (type === "family") {
-    if (dayOfWeek === 5) return ["Viernes — tarde (16:00 - 17:30)"];
-    if (dayOfWeek === 6)
-      return ["Sábado — diurno (10:30 - 12:00)", "Sábado — tarde (16:00 - 17:30)"];
-    if (dayOfWeek === 0)
-      return ["Domingo — diurno (10:30 - 12:00)", "Domingo — tarde (16:00 - 17:30)"];
-  } else {
-    if (dayOfWeek === 2)
-      return ["Martes — jornada diurna (09:30 - 11:00)", "Martes — mediodía (11:30 - 13:00)"];
-    if (dayOfWeek === 3)
-      return ["Miércoles — jornada diurna (09:30 - 11:00)", "Miércoles — mediodía (11:30 - 13:00)"];
+  if (dayOfWeek === 6) {
+    return [
+      "10:00 hrs",
+      "11:00 hrs",
+      "12:00 hrs",
+      "13:00 hrs",
+      "15:00 hrs",
+      "16:00 hrs",
+      "17:00 hrs",
+      "18:00 hrs",
+    ];
   }
-  return [];
+  return [
+    "10:30 hrs",
+    "11:30 hrs",
+    "12:30 hrs",
+    "14:30 hrs",
+    "15:30 hrs",
+    "16:30 hrs",
+    "17:30 hrs",
+    "18:30 hrs",
+    "19:30 hrs",
+  ];
 }
 
 export function Booking({
   config,
-  activities = [],
+  services = [],
   bookings = [],
   onNewBooking,
 }: {
   config: SiteConfig;
-  activities?: ActivityItem[];
+  services?: ServiceItem[];
   bookings?: BookingItem[];
   onNewBooking: (b: BookingItem) => void;
 }) {
-  const maxCapacity = Math.min(12, Math.max(1, config.maxCapacityPerSlot ?? 12));
+  const maxCapacity = Math.max(1, config.maxCapacityPerSlot ?? 1);
 
-  const [reserveType, setReserveType] = useState<"family" | "school">("family");
-  const [guardianInput, setGuardianInput] = useState("");
-  const [institutionInput, setInstitutionInput] = useState("");
-  const [levelInput, setLevelInput] = useState("");
-  const [childCountInput, setChildCountInput] = useState<string>("");
-  const [childrenList, setChildrenList] = useState<ChildEntry[]>([]);
-  const [overSchoolLimit, setOverSchoolLimit] = useState(false);
-
-  // Teléfono en 3 partes: código país + prefijo móvil (9) + 8 dígitos
+  const [clientName, setClientName] = useState("");
   const [countryCode, setCountryCode] = useState("+56");
   const [mobilePrefix, setMobilePrefix] = useState("9");
   const [phoneNumberBody, setPhoneNumberBody] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [messageInput, setMessageInput] = useState("");
 
-  // Actividades / servicios seleccionables en ventana flotante (permite 0 desmarcadas)
-  const [selectedActivityIds, setSelectedActivityIds] = useState<string[]>([]);
-  const [activitiesModalOpen, setActivitiesModalOpen] = useState(false);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(() =>
+    services[0] ? [services[0].id] : []
+  );
+  const [servicesModalOpen, setServicesModalOpen] = useState(false);
 
-  // Fecha y horario
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
   const [dateDropdownOpen, setDateDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Bloqueo temporal de 5 minutos
   const [holdExpiresAt, setHoldExpiresAt] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
 
-  // Pasos de reserva y pago
   const [step, setStep] = useState<"form" | "payment" | "done">("form");
   const [draftBooking, setDraftBooking] = useState<BookingItem | null>(null);
-  const [paymentCategory, setPaymentCategory] = useState<"transferencia" | "online">(
-    "transferencia"
-  );
-  const [onlineProvider, setOnlineProvider] = useState<OnlinePaymentProvider>("mercadopago");
+  const [paymentCategory, setPaymentCategory] = useState<
+    "local" | "transferencia" | "online"
+  >("local");
+  const [onlineProvider, setOnlineProvider] =
+    useState<OnlinePaymentProvider>("mercadopago");
   const [payerName, setPayerName] = useState("");
   const [receiptPreview, setReceiptPreview] = useState<string | undefined>(undefined);
   const [formMessage, setFormMessage] = useState("");
@@ -238,7 +196,6 @@ export function Booking({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  // Temporizador del bloqueo de 5 minutos
   useEffect(() => {
     if (!holdExpiresAt) {
       setRemainingSeconds(0);
@@ -254,7 +211,7 @@ export function Booking({
         if (step === "payment") {
           setStep("form");
           setFormMessage(
-            "Se agotó el tiempo de 5 minutos para completar el pago. Los cupos se liberaron; vuelve a confirmar tu horario."
+            "Se agotó el tiempo de 5 minutos para confirmar tu hora. Vuelve a seleccionar el bloque."
           );
         }
       }
@@ -270,19 +227,9 @@ export function Booking({
     [countryCode]
   );
 
-  const groupedColumns = useMemo(
-    () => getGroupedDatesByColumn(reserveType, 5),
-    [reserveType]
-  );
-
-  const allDatesFlat = useMemo(
-    () => groupedColumns.flatMap((col) => col.dates),
-    [groupedColumns]
-  );
-
-  const selectedDateObj = allDatesFlat.find((d) => d.value === selectedDate);
+  const upcomingDates = useMemo(() => getUpcomingBarberDates(21), []);
+  const selectedDateObj = upcomingDates.find((d) => d.value === selectedDate);
   const availableSlots = getTimeSlotsForDay(
-    reserveType,
     selectedDateObj ? selectedDateObj.dayOfWeek : null
   );
 
@@ -294,48 +241,27 @@ export function Booking({
   }
 
   function isDayCompletelyFull(dateOption: DateOption): boolean {
-    const slots = getTimeSlotsForDay(reserveType, dateOption.dayOfWeek);
+    const slots = getTimeSlotsForDay(dateOption.dayOfWeek);
     if (slots.length === 0) return true;
     return slots.every((slot) => getSlotAvailability(dateOption, slot).isFull);
   }
 
-  const maxAllowedInForm = useMemo(() => {
-    if (!selectedDateObj || !selectedTime) return maxCapacity;
-    const { remaining } = getSlotAvailability(selectedDateObj, selectedTime);
-    return Math.max(0, Math.min(maxCapacity, remaining));
-  }, [selectedDateObj, selectedTime, maxCapacity, bookings]);
-
-  const parsedCount = useMemo(() => {
-    const num = Number(childCountInput);
-    if (!childCountInput.trim() || !Number.isFinite(num) || num < 1) return 0;
-    return Math.min(maxCapacity, Math.floor(num));
-  }, [childCountInput, maxCapacity]);
-
-  const selectedActivities = useMemo(() => {
-    const map = new Map(activities.map((a) => [a.id, a]));
-    return selectedActivityIds
+  const selectedServices = useMemo(() => {
+    const map = new Map(services.map((s) => [s.id, s]));
+    return selectedServiceIds
       .map((id) => map.get(id))
-      .filter((a): a is ActivityItem => Boolean(a));
-  }, [activities, selectedActivityIds]);
+      .filter((s): s is ServiceItem => Boolean(s));
+  }, [services, selectedServiceIds]);
 
-  const activitiesSumCLP = useMemo(
-    () => selectedActivities.reduce((sum, item) => sum + (item.price ?? 0), 0),
-    [selectedActivities]
-  );
-
-  const totalSessionCLP = useMemo(() => {
-    if (activitiesSumCLP > 0) return activitiesSumCLP;
-    return config.sessionPriceCLP;
-  }, [activitiesSumCLP, config.sessionPriceCLP]);
-
-  const abonoAmount = Math.round(totalSessionCLP * 0.5);
+  const totalCLP = useMemo(() => {
+    const sum = selectedServices.reduce((acc, item) => acc + (item.price ?? 0), 0);
+    return sum > 0 ? sum : config.basePriceCLP;
+  }, [selectedServices, config.basePriceCLP]);
 
   function handleCountryCodeChange(nextCode: string) {
     setCountryCode(nextCode);
     const found = COUNTRY_CODES.find((c) => c.code === nextCode);
-    if (found) {
-      setMobilePrefix(found.mobilePrefix);
-    }
+    if (found) setMobilePrefix(found.mobilePrefix);
     setPhoneNumberBody("");
   }
 
@@ -344,59 +270,24 @@ export function Booking({
     setPhoneNumberBody(digitsOnly);
   }
 
-  function applyChildCountValue(rawValue: string) {
-    const digitsOnly = rawValue.replace(/\D/g, "");
-    setFormMessage("");
-
-    if (!digitsOnly) {
-      setChildCountInput("");
-      setOverSchoolLimit(false);
-      setChildrenList([]);
-      return;
-    }
-
-    const parsed = Math.floor(Number(digitsOnly));
-    if (reserveType === "school" && parsed > maxCapacity) {
-      setOverSchoolLimit(true);
-      setChildCountInput(String(maxCapacity));
-      setChildrenList((prev) => prev.slice(0, maxCapacity));
-      return;
-    }
-
-    setOverSchoolLimit(false);
-    const clamped = Math.min(maxCapacity, Math.max(1, parsed));
-    setChildCountInput(String(clamped));
-
-    if (reserveType === "family") {
-      setChildrenList((prev) => {
-        if (prev.length === clamped) return prev;
-        if (prev.length < clamped) {
-          return [
-            ...prev,
-            ...Array.from({ length: clamped - prev.length }, () => ({ name: "", age: "" })),
-          ];
-        }
-        return prev.slice(0, clamped);
-      });
-    }
-  }
-
-  function handleChildFieldChange(index: number, field: keyof ChildEntry, value: string) {
-    const sanitized =
-      field === "name" ? value.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ '-]/g, "") : value;
-    setChildrenList((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], [field]: sanitized };
-      return next;
-    });
-  }
-
-  function handleToggleActivity(activityId: string) {
-    setSelectedActivityIds((prev) =>
-      prev.includes(activityId)
-        ? prev.filter((id) => id !== activityId)
-        : [...prev, activityId]
+  function handleToggleService(serviceId: string) {
+    setSelectedServiceIds((prev) =>
+      prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId]
     );
+  }
+
+  function handleSelectDate(dateOption: DateOption) {
+    if (isDayCompletelyFull(dateOption)) return;
+    setSelectedDate(dateOption.value);
+    const slots = getTimeSlotsForDay(dateOption.dayOfWeek);
+    const firstAvailableSlot = slots.find(
+      (slot) => !getSlotAvailability(dateOption, slot).isFull
+    );
+    setSelectedTime(firstAvailableSlot || "");
+    setDateDropdownOpen(false);
+    setFormMessage("");
   }
 
   function handleSelectOnlineProvider(provider: OnlinePaymentProvider) {
@@ -406,51 +297,6 @@ export function Booking({
     } else if (provider === "khipu" && config.khipuPaymentLink?.trim()) {
       window.open(config.khipuPaymentLink.trim(), "_blank", "noopener,noreferrer");
     }
-  }
-
-  function handleSwitchType(nextType: "family" | "school") {
-    void storageService.releaseBookingHold();
-    setHoldExpiresAt(null);
-    setReserveType(nextType);
-    setSelectedDate("");
-    setSelectedTime("");
-    setDateDropdownOpen(false);
-    setOverSchoolLimit(false);
-    setChildCountInput("");
-    setChildrenList([]);
-    setFormMessage("");
-  }
-
-  function handleSelectDate(dateOption: DateOption) {
-    if (isDayCompletelyFull(dateOption)) return;
-    setSelectedDate(dateOption.value);
-    const slots = getTimeSlotsForDay(reserveType, dateOption.dayOfWeek);
-    const firstAvailableSlot = slots.find(
-      (slot) => !getSlotAvailability(dateOption, slot).isFull
-    );
-    setSelectedTime(firstAvailableSlot || "");
-    setDateDropdownOpen(false);
-    setFormMessage("");
-  }
-
-  function handleGoToContactForMoreStudents() {
-    const contactEl = document.getElementById("contacto");
-    const reasonSelect = contactEl?.querySelector(
-      'select[name="reason"]'
-    ) as HTMLSelectElement | null;
-    const msgTextarea = contactEl?.querySelector(
-      'textarea[name="message"]'
-    ) as HTMLTextAreaElement | null;
-
-    if (reasonSelect) {
-      reasonSelect.value = "Solicitud para escuela o jardín";
-    }
-    if (msgTextarea) {
-      msgTextarea.value = `Consulta de institución (${
-        institutionInput.trim() || "Colegio/Jardín"
-      }): requerimos cupos para ${childCountInput || "más de " + maxCapacity} alumnos.`;
-    }
-    contactEl?.scrollIntoView({ behavior: "smooth" });
   }
 
   function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -469,63 +315,19 @@ export function Booking({
     e.preventDefault();
     setFormMessage("");
 
-    if (!isValidPersonName(guardianInput)) {
-      setFormMessage(
-        reserveType === "family"
-          ? "Ingresa un nombre y apellido válido para el apoderado (solo letras, sin números)."
-          : "Ingresa un nombre válido para el docente responsable (solo letras, sin números)."
-      );
+    if (!isValidPersonName(clientName)) {
+      setFormMessage("Ingresa tu nombre y apellido (solo letras).");
       return;
     }
 
-    if (reserveType === "school") {
-      if (!isValidInstitutionName(institutionInput)) {
-        setFormMessage(
-          "Escribe el nombre completo de la institución (ej. Colegio San Sebastián o Jardín Infantil Rayito de Sol)."
-        );
-        return;
-      }
-      if (!levelInput) {
-        setFormMessage("Selecciona el nivel del curso.");
-        return;
-      }
-    }
-
-    const rawNum = Number(childCountInput);
-    if (!childCountInput.trim() || !Number.isFinite(rawNum) || rawNum < 1) {
-      setFormMessage("Indica la cantidad de niños (mínimo 1).");
+    if (selectedServices.length === 0) {
+      setFormMessage("Selecciona al menos un servicio (ej. Corte Clásico o Fade).");
       return;
-    }
-
-    if (rawNum > maxCapacity) {
-      setFormMessage(
-        `El máximo permitido por sesión es de ${maxCapacity} niños. ${
-          reserveType === "school"
-            ? "Si necesitas más alumnos, usa el botón de petición a Contacto."
-            : ""
-        }`
-      );
-      return;
-    }
-
-    const count = Math.min(maxCapacity, Math.floor(rawNum));
-
-    if (reserveType === "family") {
-      const activeChildren = childrenList.slice(0, count);
-      const hasIncompleteChild = activeChildren.some(
-        (child) => !isValidPersonName(child.name) || !child.age.trim()
-      );
-      if (hasIncompleteChild) {
-        setFormMessage(
-          "Completa el nombre (solo letras) y la edad de cada niño o niña."
-        );
-        return;
-      }
     }
 
     if (phoneNumberBody.length !== activeCountry.digitsCount) {
       setFormMessage(
-        `Completa los ${activeCountry.digitsCount} dígitos del teléfono después del prefijo ${activeCountry.code} ${mobilePrefix}.`
+        `Completa los ${activeCountry.digitsCount} dígitos de tu WhatsApp después de ${activeCountry.code} ${mobilePrefix}.`
       );
       return;
     }
@@ -537,14 +339,8 @@ export function Booking({
 
     const fullDateLabel = `${selectedDateObj.fullLabel} (${selectedDateObj.value})`;
     const occupied = storageService.getOccupiedSpotsForSlot(fullDateLabel, selectedTime);
-    const availableSpots = Math.max(0, maxCapacity - occupied);
-
-    if (count > availableSpots) {
-      setFormMessage(
-        availableSpots === 0
-          ? "Este bloque horario acaba de completarse. Elige otro horario o día."
-          : `Solo quedan ${availableSpots} cupo(s) disponibles en este horario.`
-      );
+    if (occupied >= maxCapacity) {
+      setFormMessage("Este horario acaba de ser tomado. Elige otro bloque disponible.");
       return;
     }
 
@@ -557,50 +353,29 @@ export function Booking({
       return;
     }
 
-    const hold = await storageService.createOrRefreshHold(
-      fullDateLabel,
-      selectedTime,
-      count
-    );
+    const hold = await storageService.createOrRefreshHold(fullDateLabel, selectedTime, 1);
     setHoldExpiresAt(new Date(hold.expiresAt).getTime());
 
-    const code = `AM-${Math.floor(1000 + Math.random() * 9000)}`;
+    const code = `KB-${Math.floor(1000 + Math.random() * 9000)}`;
     const formattedPhone = `${countryCode} ${mobilePrefix} ${phoneNumberBody}`.trim();
-
-    const activeChildren = childrenList.slice(0, count);
-    const combinedChildrenNames = activeChildren
-      .map((child) => child.name.trim())
-      .filter(Boolean)
-      .join(", ");
-
-    const combinedChildrenAges =
-      count === 1
-        ? activeChildren[0]?.age.trim() || ""
-        : activeChildren
-            .map((child) => `${child.name.trim()}: ${child.age.trim()}`)
-            .join(", ");
 
     const draft: BookingItem = {
       id: code,
-      type: reserveType,
-      guardian: guardianInput.trim(),
-      childOrInstitution:
-        reserveType === "family" ? combinedChildrenNames : institutionInput.trim(),
-      ageOrLevel: reserveType === "family" ? combinedChildrenAges : levelInput,
-      count,
+      clientName: clientName.trim(),
       phone: formattedPhone,
       email: emailInput.trim(),
       date: fullDateLabel,
       time: selectedTime,
+      count: 1,
       message: messageInput.trim(),
-      selectedActivities: selectedActivities.map((a) => ({
-        id: a.id,
-        title: a.title,
-        price: a.price ?? 0,
+      selectedServices: selectedServices.map((s) => ({
+        id: s.id,
+        title: s.title,
+        price: s.price,
       })),
-      totalPrice: totalSessionCLP,
-      depositAmount: abonoAmount,
-      paymentMethod: "transferencia",
+      totalPrice: totalCLP,
+      depositAmount: 0,
+      paymentMethod: "local",
       paymentStatus: "pendiente",
       status: "pendiente",
       createdAt: new Date().toLocaleString("es-CL"),
@@ -611,38 +386,24 @@ export function Booking({
     setStep("payment");
   }
 
-  async function handleFinalPaymentSubmit(e: FormEvent) {
+  async function handleFinalSubmit(e: FormEvent) {
     e.preventDefault();
     if (!draftBooking) return;
 
     if (paymentCategory === "transferencia" && !isValidPersonName(payerName)) {
-      setFormMessage("Ingresa el nombre completo del titular de la cuenta que transfiere.");
+      setFormMessage("Ingresa el nombre del titular de la cuenta que transfiere.");
       return;
     }
 
     setLoading(true);
     setFormMessage("");
 
-    if (paymentCategory === "online") {
-      await new Promise((r) => setTimeout(r, 1100));
-    }
-
     const chosenMethod: BookingItem["paymentMethod"] =
-      paymentCategory === "transferencia" ? "transferencia" : onlineProvider;
-
-    const providerLabel =
-      onlineProvider === "mercadopago"
-        ? "Mercado Pago / Mercado Libre"
-        : onlineProvider === "transbank"
-        ? "Transbank Webpay Plus"
-        : "Khipu (Transferencia Bancaria Directa)";
-
-    const extraNote =
-      paymentCategory === "transferencia"
-        ? `Titular que transfiere: ${payerName.trim()}${
-            draftBooking.message ? ` | ${draftBooking.message}` : ""
-          }`
-        : `${draftBooking.message ? draftBooking.message + " | " : ""}Pago Online (${providerLabel})`;
+      paymentCategory === "local"
+        ? "local"
+        : paymentCategory === "transferencia"
+        ? "transferencia"
+        : onlineProvider;
 
     const finalBooking: BookingItem = {
       ...draftBooking,
@@ -651,7 +412,6 @@ export function Booking({
         paymentCategory === "transferencia" ? payerName.trim() : undefined,
       paymentStatus: paymentCategory === "online" ? "pagado" : "pendiente",
       status: paymentCategory === "online" ? "confirmada" : "pendiente",
-      message: extraNote,
       ...(receiptPreview ? { receiptImage: receiptPreview } : {}),
     };
 
@@ -664,8 +424,8 @@ export function Booking({
     setStep("done");
     setFormMessage(
       emailRes.ok
-        ? `¡Listo! Enviamos el comprobante y resumen de la reserva ${finalBooking.id} a ${finalBooking.email}.`
-        : `¡Reserva ${finalBooking.id} registrada con éxito! Guarda tu código como referencia.`
+        ? `¡Listo! Enviamos el detalle de tu reserva ${finalBooking.id} a ${finalBooking.email}.`
+        : `¡Hora reservada con éxito! Tu código es ${finalBooking.id}.`
     );
   }
 
@@ -674,12 +434,7 @@ export function Booking({
     setHoldExpiresAt(null);
     setStep("form");
     setDraftBooking(null);
-    setGuardianInput("");
-    setInstitutionInput("");
-    setLevelInput("");
-    setChildCountInput("");
-    setChildrenList([]);
-    setOverSchoolLimit(false);
+    setClientName("");
     setPhoneNumberBody("");
     setEmailInput("");
     setMessageInput("");
@@ -696,646 +451,408 @@ export function Booking({
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }, [remainingSeconds]);
 
+  // Evitar variable sin usar bookings
+  void bookings;
+
   return (
     <section className="booking section" id="reservas">
       <div className="booking-copy">
-        <span className="kicker light">Reservas</span>
-        <h2>Elige la experiencia ideal para tu comunidad</h2>
+        <span className="kicker">Agenda online</span>
+        <h2>
+          Reserva tu hora en <em>{config.brandName}</em>
+        </h2>
         <p>
-          Selecciona el tipo de sesión, tus actividades y horario. Tus cupos se retienen por 5
-          minutos mientras completas el pago.
+          Selecciona tu servicio, el día y la hora que más te acomode. Retenemos tu bloque por 5
+          minutos mientras confirmas.
         </p>
+
         <div className="booking-facts">
           <div>
             <span>
               <Icon name="calendar" />
             </span>
             <p>
-              <strong>Familias</strong>
-              {config.familyScheduleText}
+              <strong>Martes a Viernes</strong>
+              {config.scheduleWeekdaysText}
             </p>
           </div>
           <div>
             <span>
-              <Icon name="school" />
+              <Icon name="clock" />
             </span>
             <p>
-              <strong>Instituciones</strong>
-              {config.schoolScheduleText}
+              <strong>Sábados</strong>
+              {config.scheduleWeekendText}
             </p>
           </div>
           <div>
             <span>
-              <Icon name="users" />
+              <Icon name="map" />
             </span>
             <p>
-              <strong>Cupo por sesión</strong>Máximo {maxCapacity} niños/as por bloque horario
+              <strong>Ubicación del local</strong>
+              {config.addressText}
             </p>
           </div>
         </div>
+
         <div className="payment-note" role="note">
-          <strong>
-            {`Total estimado: $${totalSessionCLP.toLocaleString("es-CL")} CLP (Abono 50%: $${abonoAmount.toLocaleString("es-CL")})`}
-          </strong>
+          <strong>Total seleccionado: ${totalCLP.toLocaleString("es-CL")} CLP</strong>
           <p>{config.paymentPolicyText}</p>
-          <p className="mt-1.5">
-            • Al cancelar una clase se devuelve el 80% del abono; la Profe retiene el 20% no
-            reembolsable.
-          </p>
         </div>
       </div>
 
       <div className="booking-form-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5 text-xs font-extrabold">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5 text-xs font-bold">
           <div className="flex items-center gap-2">
             <span
               className={`px-3 py-1 rounded-full ${
-                step === "form" ? "bg-[#2d3748] text-white" : "bg-[#98d8aa] text-[#2d3748]"
+                step === "form"
+                  ? "bg-[#b91c1c] text-white"
+                  : "bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/40"
               }`}
             >
-              1. Datos y Actividades
+              1. Servicio y Hora
             </span>
-            <span className="text-slate-400">→</span>
+            <span className="text-[#a3a3a3]">→</span>
             <span
               className={`px-3 py-1 rounded-full ${
                 step === "payment"
-                  ? "bg-[#2d3748] text-white"
+                  ? "bg-[#b91c1c] text-white"
                   : step === "done"
-                  ? "bg-[#98d8aa] text-[#2d3748]"
-                  : "bg-slate-100 text-slate-400"
+                  ? "bg-[#d4af37]/20 text-[#d4af37]"
+                  : "bg-white/5 text-[#a3a3a3]"
               }`}
             >
-              2. Pago
+              2. Confirmación
             </span>
           </div>
 
           {remainingSeconds > 0 && step === "payment" && (
-            <span className="px-3 py-1 rounded-full bg-[#ff7a6e]/15 text-[#b83227] font-extrabold">
-              ⏱ Cupos retenidos: {formattedTimer}
+            <span className="px-3 py-1 rounded-full bg-[#b91c1c]/25 border border-[#b91c1c] text-[#fca5a5]">
+              ⏱ Bloque retenido: {formattedTimer}
             </span>
           )}
         </div>
 
         {step === "form" && (
-          <>
-            <div className="form-tabs" role="tablist" aria-label="Tipo de reserva">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={reserveType === "family"}
-                className={reserveType === "family" ? "active" : ""}
-                onClick={() => handleSwitchType("family")}
-              >
-                <Icon name="heart" size={19} /> Familias
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={reserveType === "school"}
-                className={reserveType === "school" ? "active" : ""}
-                onClick={() => handleSwitchType("school")}
-              >
-                <Icon name="school" size={19} /> Escuelas y jardines
-              </button>
-            </div>
+          <form onSubmit={(e) => void handleStepOneSubmit(e)}>
+            <h3>Completa tus datos</h3>
+            <p>Recibirás el código de confirmación en tu correo electrónico.</p>
 
-            <form onSubmit={(e) => void handleStepOneSubmit(e)}>
-              <h3>
-                {reserveType === "family"
-                  ? "Reserva para familias"
-                  : "Coordina una visita educativa"}
-              </h3>
-              <p>
-                {reserveType === "family"
-                  ? `Para niños y niñas de 5 a 7 años (máx. ${maxCapacity} cupos por bloque).`
-                  : `Máximo 1 docente y hasta ${maxCapacity} alumnos por taller.`}
-              </p>
+            <div className="form-grid">
+              <label className="full">
+                Nombre y apellido
+                <input
+                  required
+                  value={clientName}
+                  onChange={(e) =>
+                    setClientName(
+                      e.target.value.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ '-]/g, "")
+                    )
+                  }
+                  placeholder="Ej. Matías Contreras"
+                />
+              </label>
 
-              <div className="form-grid">
-                {reserveType === "family" ? (
-                  <>
-                    <label>
-                      Nombre y apellido del apoderado
-                      <input
-                        name="guardian"
-                        required
-                        value={guardianInput}
-                        onChange={(e) =>
-                          setGuardianInput(
-                            e.target.value.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ '-]/g, "")
-                          )
-                        }
-                        placeholder="Ej. Camila Rojas"
-                      />
-                    </label>
-                    <label>
-                      Cantidad de niños (máx. {maxCapacity})
-                      <input
-                        name="count"
-                        required
-                        type="number"
-                        min={1}
-                        max={maxAllowedInForm || maxCapacity}
-                        value={childCountInput}
-                        onChange={(e) => applyChildCountValue(e.target.value)}
-                        onBlur={(e) => applyChildCountValue(e.target.value)}
-                        placeholder={`Ej. 1 o 2 (máx. ${maxCapacity})`}
-                      />
-                    </label>
-
-                    {childrenList.slice(0, parsedCount).map((child, index) => (
-                      <div key={index} className="full grid sm:grid-cols-2 gap-3.5">
-                        <label>
-                          {parsedCount === 1
-                            ? "Nombre y apellido del niño/a"
-                            : `Nombre y apellido niño/a ${index + 1}`}
-                          <input
-                            required
-                            value={child.name}
-                            onChange={(e) =>
-                              handleChildFieldChange(index, "name", e.target.value)
-                            }
-                            placeholder={
-                              parsedCount === 1 ? "Nombre y apellido" : `Nombre ${index + 1}`
-                            }
-                          />
-                        </label>
-                        <label>
-                          {parsedCount === 1 ? "Edad" : `Edad niño/a ${index + 1}`}
-                          <select
-                            required
-                            value={child.age}
-                            onChange={(e) =>
-                              handleChildFieldChange(index, "age", e.target.value)
-                            }
-                          >
-                            <option value="" disabled>
-                              Selecciona
-                            </option>
-                            <option value="5 años">5 años</option>
-                            <option value="6 años">6 años</option>
-                            <option value="7 años">7 años</option>
-                          </select>
-                        </label>
-                      </div>
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      Nombre oficial del colegio o jardín
-                      <input
-                        name="institution"
-                        required
-                        value={institutionInput}
-                        onChange={(e) => setInstitutionInput(e.target.value)}
-                        placeholder="Ej. Colegio Santa María"
-                      />
-                    </label>
-                    <label>
-                      Docente responsable (máx. 1)
-                      <input
-                        name="guardian"
-                        required
-                        value={guardianInput}
-                        onChange={(e) =>
-                          setGuardianInput(
-                            e.target.value.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ '-]/g, "")
-                          )
-                        }
-                        placeholder="Nombre y apellido del docente"
-                      />
-                    </label>
-                    <label>
-                      Nivel
-                      <select
-                        name="level"
-                        required
-                        value={levelInput}
-                        onChange={(e) => setLevelInput(e.target.value)}
-                      >
-                        <option value="" disabled>
-                          Selecciona
-                        </option>
-                        <option value="Pre-kínder">Pre-kínder</option>
-                        <option value="Kínder">Kínder</option>
-                        <option value="1° Básico">1° Básico</option>
-                        <option value="2° Básico">2° Básico</option>
-                      </select>
-                    </label>
-                    <label>
-                      Cantidad de alumnos (máx. {maxCapacity})
-                      <input
-                        name="count"
-                        required
-                        type="number"
-                        min={1}
-                        max={maxCapacity}
-                        value={childCountInput}
-                        onChange={(e) => applyChildCountValue(e.target.value)}
-                        onBlur={(e) => applyChildCountValue(e.target.value)}
-                        placeholder={`Hasta ${maxCapacity} alumnos`}
-                      />
-                    </label>
-
-                    {overSchoolLimit && (
-                      <div className="full p-3.5 rounded-2xl bg-[#bee3f8]/45 border border-[#90cdf4] text-xs grid gap-2">
-                        <p className="font-bold text-[#2d3748]">
-                          El cupo estándar por taller es de hasta {maxCapacity} alumnos.
-                        </p>
-                        <p className="text-slate-600">
-                          Si necesitan coordinar un grupo mayor, envía tu petición directa a
-                          Contacto para evaluar una jornada especial.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleGoToContactForMoreStudents}
-                          className="justify-self-start px-3.5 py-1.5 rounded-xl bg-[#2d3748] text-white font-extrabold cursor-pointer"
-                        >
-                          Ir a Contacto por más alumnos →
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {/* TELÉFONO DIVIDIDO EN 3 PARTES: CÓDIGO PAÍS + 9 + 8 DÍGITOS */}
-                <div className="full grid gap-1.5">
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-[#2d3748]">
-                    {reserveType === "family"
-                      ? "WhatsApp o teléfono de contacto"
-                      : "Teléfono institucional"}
-                  </span>
-                  <div className="grid grid-cols-[125px_72px_1fr] gap-2">
-                    <select
-                      aria-label="Código de país"
-                      value={countryCode}
-                      onChange={(e) => handleCountryCodeChange(e.target.value)}
-                      className="border border-slate-300 rounded-xl px-2.5 py-2.5 bg-white text-xs font-bold text-[#2d3748]"
-                    >
-                      {COUNTRY_CODES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      aria-label="Prefijo móvil"
-                      value={mobilePrefix}
-                      onChange={(e) =>
-                        setMobilePrefix(e.target.value.replace(/\D/g, "").slice(0, 2))
-                      }
-                      className="border border-slate-300 rounded-xl px-2.5 py-2.5 bg-slate-50 text-xs font-extrabold text-center text-[#2d3748]"
-                      placeholder="9"
-                    />
-
-                    <input
-                      aria-label="Número de 8 dígitos"
-                      required
-                      inputMode="numeric"
-                      value={phoneNumberBody}
-                      onChange={(e) => handlePhoneBodyChange(e.target.value)}
-                      placeholder={`Ej. 51577608 (${activeCountry.digitsCount} dígitos)`}
-                      className="border border-slate-300 rounded-xl px-3 py-2.5 bg-white text-xs text-[#2d3748]"
-                    />
-                  </div>
-                </div>
-
-                {/* CORREO ELECTRÓNICO */}
-                <label className="full">
-                  {reserveType === "family"
-                    ? "Correo electrónico"
-                    : "Correo institucional"}
-                  <input
-                    name="email"
-                    required
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="nombre@correo.cl"
-                  />
-                </label>
-
-                {/* SELECTOR FLOTANTE DE ACTIVIDADES Y SERVICIOS */}
-                <div className="full relative grid gap-1.5">
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-[#2d3748]">
-                    Actividades / servicios de la sesión
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActivitiesModalOpen((prev) => !prev)}
-                    className="w-full flex items-center justify-between text-left px-4 py-3 rounded-2xl border border-slate-300 hover:border-[#2d3748] bg-white text-xs transition cursor-pointer"
-                  >
-                    <span className="font-bold text-[#2d3748]">
-                      {selectedActivities.length > 0
-                        ? `${selectedActivities.length} actividad(es) seleccionada(s) — $${totalSessionCLP.toLocaleString("es-CL")} CLP`
-                        : "Sin actividades marcadas (puedes elegir o dejar vacío)"}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-full bg-[#bee3f8] text-[#2d3748] font-extrabold text-[11px]">
-                      {activitiesModalOpen ? "Cerrar" : "Elegir"}
-                    </span>
-                  </button>
-
-                  {activitiesModalOpen && (
-                    <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xl grid gap-3">
-                      <div className="flex items-center justify-between">
-                        <strong className="text-xs text-[#2d3748]">
-                          Selecciona o desmarca actividades (precios en vivo)
-                        </strong>
-                        <span className="text-[11px] font-extrabold text-[#ff7a6e]">
-                          Total: ${totalSessionCLP.toLocaleString("es-CL")} CLP
-                        </span>
-                      </div>
-
-                      <div className="grid sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
-                        {activities.map((act) => {
-                          const checked = selectedActivityIds.includes(act.id);
-                          const price = act.price ?? 0;
-                          return (
-                            <button
-                              key={act.id}
-                              type="button"
-                              onClick={() => handleToggleActivity(act.id)}
-                              className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
-                                checked
-                                  ? "bg-[#98d8aa]/25 border-[#2d3748] ring-1 ring-[#2d3748]"
-                                  : "bg-slate-50/70 border-slate-200 hover:bg-[#bee3f8]/30"
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs font-extrabold text-[#2d3748] truncate">
-                                  {act.title}
-                                </p>
-                                <span className="text-[10px] text-slate-500 block">
-                                  {act.time} • {act.focus}
-                                </span>
-                              </div>
-                              <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-extrabold text-[#2d3748] shrink-0">
-                                ${price.toLocaleString("es-CL")}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedActivityIds([])}
-                          className="text-[11px] font-bold text-slate-500 hover:text-[#2d3748] underline cursor-pointer"
-                        >
-                          Limpiar todo
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActivitiesModalOpen(false)}
-                          className="px-4 py-2 rounded-xl bg-[#2d3748] text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          Confirmar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* FECHA DISPONIBLE */}
-                <div className="relative grid gap-1.5 content-start" ref={dropdownRef}>
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-[#2d3748]">
-                    Fecha disponible
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => setDateDropdownOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between text-left px-4 py-3.5 rounded-2xl border bg-white text-sm transition cursor-pointer ${
-                      dateDropdownOpen
-                        ? "border-[#98d8aa] ring-2 ring-[#98d8aa]/50"
-                        : "border-slate-300 hover:border-slate-400"
-                    }`}
-                  >
-                    <span
-                      className={
-                        selectedDateObj ? "font-bold text-[#2d3748]" : "text-slate-500"
-                      }
-                    >
-                      {selectedDateObj ? selectedDateObj.fullLabel : "Elige un día disponible"}
-                    </span>
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className={`text-slate-500 transition-transform ${
-                        dateDropdownOpen ? "rotate-180" : ""
-                      }`}
-                    >
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
-
-                  <span className="field-hint">
-                    {reserveType === "family"
-                      ? "Días completos ocupados aparecen en gris."
-                      : "Solo se muestran martes y miércoles disponibles."}
-                  </span>
-
-                  {dateDropdownOpen && (
-                    <div
-                      className={`absolute left-0 top-[74px] z-30 bg-white rounded-2xl shadow-2xl border border-slate-200 p-3.5 ${
-                        reserveType === "family"
-                          ? "w-[330px] sm:w-[370px]"
-                          : "w-[270px] sm:w-[300px]"
-                      }`}
-                    >
-                      <div
-                        className={`grid gap-2.5 ${
-                          reserveType === "family" ? "grid-cols-3" : "grid-cols-2"
-                        }`}
-                      >
-                        {groupedColumns.map((col) => (
-                          <div key={col.dow} className="grid gap-1.5 content-start">
-                            <span className="text-xs font-extrabold text-center text-[#2d3748] pb-1.5 border-b border-slate-200 bg-slate-50 rounded-lg py-1">
-                              {col.title}
-                            </span>
-                            {col.dates.map((d) => {
-                              const isSelected = selectedDate === d.value;
-                              const fullDay = isDayCompletelyFull(d);
-                              return (
-                                <button
-                                  key={d.value}
-                                  type="button"
-                                  disabled={fullDay}
-                                  onClick={() => handleSelectDate(d)}
-                                  className={`py-2 px-1.5 rounded-xl text-xs font-bold transition text-center ${
-                                    fullDay
-                                      ? "bg-slate-200/80 text-slate-400 border border-slate-200 cursor-not-allowed line-through"
-                                      : isSelected
-                                      ? "bg-[#98d8aa] text-[#2d3748] ring-2 ring-[#2d3748] cursor-pointer"
-                                      : "bg-white text-slate-700 border border-slate-200 hover:bg-[#bee3f8]/40 hover:border-[#2d3748] cursor-pointer"
-                                  }`}
-                                  title={
-                                    fullDay
-                                      ? "Sin cupos disponibles en este día"
-                                      : `Seleccionar ${d.fullLabel}`
-                                  }
-                                >
-                                  {d.shortDate}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* HORARIO DISPONIBLE */}
-                <div className="grid gap-1.5 content-start">
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-[#2d3748]">
-                    Horario disponible
-                  </span>
+              {/* TELÉFONO DIVIDIDO EN 3 PARTES */}
+              <div className="full grid gap-1.5">
+                <span className="text-[11px] uppercase tracking-wider font-bold text-[#c9b38c]">
+                  WhatsApp o teléfono
+                </span>
+                <div className="grid grid-cols-[125px_68px_1fr] gap-2">
                   <select
-                    required
-                    value={selectedTime}
-                    disabled={!selectedDate}
-                    onChange={(e) => setSelectedTime(e.target.value)}
-                    className="w-full"
+                    aria-label="Código de país"
+                    value={countryCode}
+                    onChange={(e) => handleCountryCodeChange(e.target.value)}
                   >
-                    <option value="" disabled>
-                      {selectedDate ? "Selecciona bloque" : "Primero elige un día"}
-                    </option>
-                    {availableSlots.map((slot) => {
-                      const slotInfo = selectedDateObj
-                        ? getSlotAvailability(selectedDateObj, slot)
-                        : { remaining: maxCapacity, isFull: false };
-                      return (
-                        <option
-                          key={slot}
-                          value={slot}
-                          disabled={slotInfo.isFull}
-                          className={slotInfo.isFull ? "text-slate-400 bg-slate-100" : ""}
-                        >
-                          {slotInfo.isFull
-                            ? `${slot} — Ocupado (0 cupos)`
-                            : `${slot} (${slotInfo.remaining} cupos libres)`}
-                        </option>
-                      );
-                    })}
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
                   </select>
-                </div>
 
-                <label className="full">
-                  Mensaje o necesidad particular
-                  <textarea
-                    name="message"
-                    rows={2}
-                    value={messageInput}
-                    onChange={(e) => setMessageInput(e.target.value)}
-                    placeholder="Cuéntanos cómo podemos acompañarles (opcional)"
+                  <input
+                    aria-label="Prefijo móvil"
+                    value={mobilePrefix}
+                    onChange={(e) =>
+                      setMobilePrefix(e.target.value.replace(/\D/g, "").slice(0, 2))
+                    }
+                    className="text-center font-bold"
+                    placeholder="9"
                   />
-                </label>
+
+                  <input
+                    aria-label="Número de teléfono"
+                    required
+                    inputMode="numeric"
+                    value={phoneNumberBody}
+                    onChange={(e) => handlePhoneBodyChange(e.target.value)}
+                    placeholder={`Ej. 12345678 (${activeCountry.digitsCount} dígitos)`}
+                  />
+                </div>
               </div>
 
-              <button className="button submit-button" type="submit" disabled={loading}>
-                {loading
-                  ? "Validando correo y reteniendo cupos..."
-                  : "Retener cupos (5 min) y continuar"}{" "}
-                <Icon name="arrow" size={19} />
-              </button>
+              <label className="full">
+                Correo electrónico
+                <input
+                  required
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="nombre@correo.cl"
+                />
+              </label>
 
-              {formMessage && <div className="form-message error">{formMessage}</div>}
-            </form>
-          </>
+              {/* SELECTOR DE SERVICIOS */}
+              <div className="full relative grid gap-1.5">
+                <span className="text-[11px] uppercase tracking-wider font-bold text-[#c9b38c]">
+                  Servicios a realizar
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setServicesModalOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-left px-4 py-3 rounded-xl border border-white/15 hover:border-[#d4af37] bg-[#0a0a0a] text-xs transition cursor-pointer"
+                >
+                  <span className="font-semibold text-[#f5f5f5]">
+                    {selectedServices.length > 0
+                      ? `${selectedServices.map((s) => s.title).join(" + ")} — $${totalCLP.toLocaleString("es-CL")} CLP`
+                      : "Selecciona uno o más servicios"}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#b91c1c] text-white font-bold text-[11px] shrink-0">
+                    {servicesModalOpen ? "Listo" : "Elegir"}
+                  </span>
+                </button>
+
+                {servicesModalOpen && (
+                  <div className="p-4 rounded-2xl bg-[#111111] border border-[#d4af37]/40 shadow-2xl grid gap-3">
+                    <div className="flex items-center justify-between">
+                      <strong className="text-xs text-[#f5f5f5]">
+                        Marca los servicios que deseas
+                      </strong>
+                      <span className="text-xs font-bold text-[#d4af37]">
+                        Total: ${totalCLP.toLocaleString("es-CL")} CLP
+                      </span>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                      {services.map((srv) => {
+                        const checked = selectedServiceIds.includes(srv.id);
+                        return (
+                          <button
+                            key={srv.id}
+                            type="button"
+                            onClick={() => handleToggleService(srv.id)}
+                            className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                              checked
+                                ? "bg-[#b91c1c]/20 border-[#d4af37]"
+                                : "bg-[#191919] border-white/10 hover:border-white/30"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#f5f5f5] truncate">
+                                {srv.title}
+                              </p>
+                              <span className="text-[11px] text-[#a3a3a3] block">
+                                {srv.duration}
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded bg-[#0a0a0a] border border-[#d4af37]/40 text-[11px] font-bold text-[#d4af37] shrink-0">
+                              ${srv.price.toLocaleString("es-CL")}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* DÍA DISPONIBLE */}
+              <div className="relative grid gap-1.5 content-start" ref={dropdownRef}>
+                <span className="text-[11px] uppercase tracking-wider font-bold text-[#c9b38c]">
+                  Día disponible
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDateDropdownOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-left px-3.5 py-3 rounded-xl border border-white/15 hover:border-[#d4af37] bg-[#0a0a0a] text-xs transition cursor-pointer"
+                >
+                  <span
+                    className={
+                      selectedDateObj ? "font-bold text-[#f5f5f5]" : "text-[#a3a3a3]"
+                    }
+                  >
+                    {selectedDateObj ? selectedDateObj.fullLabel : "Elige un día"}
+                  </span>
+                  <span className="text-[#d4af37]">▾</span>
+                </button>
+
+                {dateDropdownOpen && (
+                  <div className="absolute left-0 top-[72px] z-30 w-[290px] sm:w-[340px] bg-[#141414] rounded-2xl shadow-2xl border border-[#d4af37]/40 p-3 grid grid-cols-2 gap-2 max-h-64 overflow-y-auto">
+                    {upcomingDates.map((d) => {
+                      const isSelected = selectedDate === d.value;
+                      const fullDay = isDayCompletelyFull(d);
+                      return (
+                        <button
+                          key={d.value}
+                          type="button"
+                          disabled={fullDay}
+                          onClick={() => handleSelectDate(d)}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-semibold transition text-left ${
+                            fullDay
+                              ? "bg-white/5 text-white/30 cursor-not-allowed line-through"
+                              : isSelected
+                              ? "bg-[#b91c1c] text-white border border-[#d4af37]"
+                              : "bg-[#191919] text-[#f5f5f5] border border-white/10 hover:border-[#d4af37] cursor-pointer"
+                          }`}
+                        >
+                          {d.shortDate}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* HORA DISPONIBLE */}
+              <div className="grid gap-1.5 content-start">
+                <span className="text-[11px] uppercase tracking-wider font-bold text-[#c9b38c]">
+                  Hora disponible
+                </span>
+                <select
+                  required
+                  value={selectedTime}
+                  disabled={!selectedDate}
+                  onChange={(e) => setSelectedTime(e.target.value)}
+                >
+                  <option value="" disabled>
+                    {selectedDate ? "Selecciona hora" : "Primero elige un día"}
+                  </option>
+                  {availableSlots.map((slot) => {
+                    const slotInfo = selectedDateObj
+                      ? getSlotAvailability(selectedDateObj, slot)
+                      : { isFull: false };
+                    return (
+                      <option key={slot} value={slot} disabled={slotInfo.isFull}>
+                        {slotInfo.isFull ? `${slot} — Ocupado` : `${slot} (Disponible)`}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <label className="full">
+                Indicaciones para el barbero (opcional)
+                <textarea
+                  rows={2}
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  placeholder="Ej. Mid fade con navaja, perfilado de barba..."
+                />
+              </label>
+            </div>
+
+            <button className="button submit-button" type="submit" disabled={loading}>
+              {loading ? "Validando disponibilidad..." : "Continuar a confirmación"}{" "}
+              <Icon name="arrow" size={19} />
+            </button>
+
+            {formMessage && <div className="form-message error">{formMessage}</div>}
+          </form>
         )}
 
         {step === "payment" && draftBooking && (
-          <form onSubmit={(e) => void handleFinalPaymentSubmit(e)} className="grid gap-4">
-            <div className="flex items-center justify-between border-b pb-3">
+          <form onSubmit={(e) => void handleFinalSubmit(e)} className="grid gap-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#d4af37]">
                   Paso 2 de 2 • Código {draftBooking.id}
                 </span>
-                <h3 className="text-2xl text-[#2d3748]">Elige tu método de pago</h3>
+                <h3 className="text-xl text-[#f5f5f5]">Confirma tu forma de pago</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setStep("form")}
-                className="text-xs font-bold text-slate-500 underline cursor-pointer"
+                className="text-xs font-semibold text-[#a3a3a3] hover:text-white underline cursor-pointer"
               >
                 ← Editar datos
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap justify-between gap-2">
+            <div className="p-3.5 rounded-xl bg-[#0a0a0a] border border-white/10 text-xs flex flex-wrap justify-between gap-2">
               <div>
-                <strong>{draftBooking.guardian}</strong> ({draftBooking.childOrInstitution})
-                <span className="block text-slate-500">
-                  {draftBooking.date} • {draftBooking.time} ({draftBooking.count} cupo/s)
+                <strong className="text-[#f5f5f5]">{draftBooking.clientName}</strong>
+                <span className="block text-[#a3a3a3] mt-0.5">
+                  {draftBooking.date} • {draftBooking.time}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-slate-400 block">
-                  Total ${totalSessionCLP.toLocaleString("es-CL")} • Abono (50%)
-                </span>
-                <strong className="text-base text-[#2d3748]">
-                  ${abonoAmount.toLocaleString("es-CL")} CLP
+                <span className="text-[#a3a3a3] block">Total servicio</span>
+                <strong className="text-base text-[#d4af37]">
+                  ${totalCLP.toLocaleString("es-CL")} CLP
                 </strong>
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-600 bg-[#fff5f5] border border-[#feb2b2] px-3 py-2 rounded-xl">
-              • Política de cancelación: se devuelve el <strong>80%</strong> del abono y la Profe
-              retiene el <strong>20%</strong> no reembolsable.
-            </p>
+            <div className="grid sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPaymentCategory("local")}
+                className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition text-left ${
+                  paymentCategory === "local"
+                    ? "bg-[#b91c1c]/20 border-[#d4af37] text-[#f5f5f5]"
+                    : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
+                }`}
+              >
+                💈 Pago en el local
+                <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
+                  Pagas al terminar tu corte
+                </span>
+              </button>
 
-            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setPaymentCategory("transferencia")}
-                className={`p-3.5 rounded-2xl border-2 text-xs font-extrabold cursor-pointer transition text-left ${
+                className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition text-left ${
                   paymentCategory === "transferencia"
-                    ? "bg-[#98d8aa]/30 border-[#2d3748] text-[#2d3748]"
-                    : "bg-white border-slate-200 text-slate-600"
+                    ? "bg-[#b91c1c]/20 border-[#d4af37] text-[#f5f5f5]"
+                    : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
                 }`}
               >
-                🏦 Transferencia Bancaria
-                <span className="block font-normal text-[11px] mt-1 text-slate-600">
-                  Transfiere indicando titular y monto
+                🏦 Transferencia
+                <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
+                  Datos bancarios directos
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPaymentCategory("online")}
-                className={`p-3.5 rounded-2xl border-2 text-xs font-extrabold cursor-pointer transition text-left ${
+                className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition text-left ${
                   paymentCategory === "online"
-                    ? "bg-[#bee3f8]/50 border-[#2d3748] text-[#2d3748]"
-                    : "bg-white border-slate-200 text-slate-600"
+                    ? "bg-[#b91c1c]/20 border-[#d4af37] text-[#f5f5f5]"
+                    : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
                 }`}
               >
-                💳 Elegir Medio de Pago
-                <span className="block font-normal text-[11px] mt-1 text-slate-600">
-                  Mercado Pago / Mercado Libre, Transbank o Khipu
+                💳 Pago Online
+                <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
+                  Mercado Pago / Tarjetas
                 </span>
               </button>
             </div>
 
-            {paymentCategory === "transferencia" ? (
-              <div className="p-4 rounded-2xl bg-[#f0f9ff] border border-[#bee3f8] grid gap-3 text-xs">
-                <strong className="text-sm text-[#2d3748]">
-                  Datos bancarios para transferir (${abonoAmount.toLocaleString("es-CL")} CLP):
+            {paymentCategory === "transferencia" && (
+              <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 grid gap-3 text-xs">
+                <strong className="text-[#d4af37]">
+                  Datos para transferir (${totalCLP.toLocaleString("es-CL")} CLP):
                 </strong>
-                <pre className="whitespace-pre-wrap font-sans text-xs bg-white p-3 rounded-xl border border-slate-200 text-slate-700">
+                <pre className="whitespace-pre-wrap font-sans text-xs bg-[#141414] p-3 rounded-lg border border-white/10 text-[#f5f5f5]">
                   {config.bankDetails}
                 </pre>
-                <label className="grid gap-1 font-bold">
-                  Nombre del titular de la cuenta que transfiere
+                <label className="grid gap-1 font-bold text-[#c9b38c]">
+                  Nombre del titular que transfiere
                   <input
                     value={payerName}
                     onChange={(e) =>
@@ -1344,80 +861,59 @@ export function Booking({
                       )
                     }
                     required
-                    placeholder="Ej. Almara Sandoval"
-                    className="border rounded-xl px-3 py-2 bg-white font-normal"
+                    placeholder="Ej. Matías Contreras"
+                    className="border border-white/15 bg-[#141414] rounded-lg px-3 py-2 text-[#f5f5f5] font-normal"
                   />
                 </label>
-                <label className="grid gap-1 font-bold">
-                  Comprobante de transferencia (opcional)
+                <label className="grid gap-1 font-bold text-[#c9b38c]">
+                  Comprobante (opcional)
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handleFileUpload}
-                    className="border rounded-xl px-3 py-2 bg-white font-normal"
+                    className="border border-white/15 bg-[#141414] rounded-lg px-3 py-2 text-[#f5f5f5] font-normal"
                   />
                 </label>
               </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-[#f8fafc] border border-slate-200 grid gap-3 text-xs">
-                <strong className="text-sm text-[#2d3748]">
-                  Haz clic en el medio de pago que deseas usar:
-                </strong>
+            )}
 
-                <div className="grid sm:grid-cols-3 gap-2.5">
+            {paymentCategory === "online" && (
+              <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 grid gap-3 text-xs">
+                <strong className="text-[#d4af37]">Selecciona tu pasarela de pago:</strong>
+                <div className="grid sm:grid-cols-2 gap-2.5">
                   {(config.enableMercadoPago ?? true) && (
                     <button
                       type="button"
                       onClick={() => handleSelectOnlineProvider("mercadopago")}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer grid gap-1 ${
+                      className={`p-3 rounded-xl border text-left cursor-pointer ${
                         onlineProvider === "mercadopago"
-                          ? "bg-[#bee3f8]/50 border-[#009ee3] ring-1 ring-[#009ee3]"
-                          : "bg-white border-slate-200"
+                          ? "bg-[#b91c1c]/20 border-[#d4af37]"
+                          : "bg-[#141414] border-white/10"
                       }`}
                     >
-                      <span className="font-extrabold text-[#009ee3] text-xs">
-                        🛒 Mercado Pago / Mercado Libre
+                      <span className="font-bold text-[#f5f5f5] block">
+                        Mercado Pago / Tarjetas
                       </span>
-                      <span className="text-[10px] text-slate-500">
-                        Clic para ir a pagar
+                      <span className="text-[11px] text-[#a3a3a3]">
+                        Clic para abrir enlace de pago
                       </span>
                     </button>
                   )}
-
-                  {config.enableTransbank && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOnlineProvider("transbank")}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer grid gap-1 ${
-                        onlineProvider === "transbank"
-                          ? "bg-[#ff7a6e]/15 border-[#ff7a6e] ring-1 ring-[#ff7a6e]"
-                          : "bg-white border-slate-200"
-                      }`}
-                    >
-                      <span className="font-extrabold text-[#2d3748] text-xs">
-                        💳 Transbank Webpay
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        Redcompra y tarjetas
-                      </span>
-                    </button>
-                  )}
-
                   {config.enableKhipu && (
                     <button
                       type="button"
                       onClick={() => handleSelectOnlineProvider("khipu")}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer grid gap-1 ${
+                      className={`p-3 rounded-xl border text-left cursor-pointer ${
                         onlineProvider === "khipu"
-                          ? "bg-[#98d8aa]/30 border-[#2d3748] ring-1 ring-[#2d3748]"
-                          : "bg-white border-slate-200"
+                          ? "bg-[#b91c1c]/20 border-[#d4af37]"
+                          : "bg-[#141414] border-white/10"
                       }`}
                     >
-                      <span className="font-extrabold text-[#2d3748] text-xs">
-                        🏦 Khipu (Elige tu banco)
+                      <span className="font-bold text-[#f5f5f5] block">
+                        Khipu (Transferencia rápida)
                       </span>
-                      <span className="text-[10px] text-slate-500">
-                        Clic para elegir banco y pagar
+                      <span className="text-[11px] text-[#a3a3a3]">
+                        Clic para elegir tu banco
                       </span>
                     </button>
                   )}
@@ -1428,51 +924,39 @@ export function Booking({
             {formMessage && <div className="form-message error">{formMessage}</div>}
 
             <button className="button submit-button" type="submit" disabled={loading}>
-              {loading
-                ? "Procesando reserva y enviando correos..."
-                : paymentCategory === "online"
-                ? `Confirmar Pago ($${abonoAmount.toLocaleString("es-CL")} CLP)`
-                : "Finalizar Reserva y Registrar Transferencia"}{" "}
+              {loading ? "Confirmando reserva..." : "Confirmar Reserva"}{" "}
               <Icon name="check" size={19} />
             </button>
           </form>
         )}
 
         {step === "done" && draftBooking && (
-          <div className="p-6 rounded-2xl bg-[#98d8aa]/25 border border-[#98d8aa] grid gap-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-[#98d8aa] text-[#2d3748] mx-auto grid place-items-center">
-              <Icon name="check" size={26} />
+          <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-[#d4af37] grid gap-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#b91c1c] border border-[#d4af37] text-white mx-auto grid place-items-center">
+              <Icon name="check" size={24} />
             </div>
             <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#d4af37]">
                 Código de Reserva
               </span>
-              <h3 className="text-3xl text-[#2d3748] mt-1">{draftBooking.id}</h3>
+              <h3 className="text-3xl text-[#f5f5f5] mt-1">{draftBooking.id}</h3>
             </div>
-            <p className="text-sm text-slate-700">{formMessage}</p>
-            <div className="p-3 rounded-xl bg-white text-xs text-left grid gap-1 border border-slate-200">
+            <p className="text-sm text-[#a3a3a3]">{formMessage}</p>
+            <div className="p-3.5 rounded-xl bg-[#141414] text-xs text-left grid gap-1.5 border border-white/10">
               <span>
-                <strong>Fecha:</strong> {draftBooking.date} ({draftBooking.time})
+                <strong className="text-[#d4af37]">Fecha y hora:</strong> {draftBooking.date} —{" "}
+                {draftBooking.time}
               </span>
               <span>
-                <strong>Total sesión:</strong> $
-                {(draftBooking.totalPrice ?? totalSessionCLP).toLocaleString("es-CL")} CLP •{" "}
-                <strong>Abono (50%):</strong> $
-                {(draftBooking.depositAmount ?? abonoAmount).toLocaleString("es-CL")} CLP
+                <strong className="text-[#d4af37]">Total:</strong> $
+                {(draftBooking.totalPrice ?? totalCLP).toLocaleString("es-CL")} CLP
               </span>
               <span>
-                <strong>Método elegido:</strong>{" "}
-                {draftBooking.paymentMethod === "transferencia"
-                  ? `Transferencia Bancaria (Titular: ${draftBooking.transferSenderName || "-"})`
-                  : draftBooking.paymentMethod === "mercadopago"
-                  ? "Mercado Pago / Mercado Libre"
-                  : draftBooking.paymentMethod === "transbank"
-                  ? "Transbank Webpay"
-                  : "Khipu (Transferencia Bancaria Directa)"}
+                <strong className="text-[#d4af37]">Dirección:</strong> {config.addressText}
               </span>
             </div>
             <button type="button" onClick={resetAll} className="button button-small mx-auto">
-              Hacer otra reserva
+              Agendar otra hora
             </button>
           </div>
         )}

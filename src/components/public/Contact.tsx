@@ -29,8 +29,8 @@ export function Contact({ config }: { config: SiteConfig }) {
     setContactSent(true);
     setStatusMsg(
       res.ok
-        ? `¡Gracias, ${name}! Tu mensaje fue enviado a ${config.adminEmail}.`
-        : `¡Gracias, ${name}! Tu mensaje quedó registrado. También puedes escribirnos directo a ${config.adminEmail}.`
+        ? `¡Gracias, ${name}! Tu mensaje fue enviado a ${config.brandName}.`
+        : `¡Gracias, ${name}! Tu consulta quedó registrada. También puedes escribirnos por WhatsApp.`
     );
     formEl.reset();
   }
@@ -39,14 +39,17 @@ export function Contact({ config }: { config: SiteConfig }) {
     <section className="contact section" id="contacto">
       <div className="section-heading">
         <div>
-          <span className="kicker">Encuéntranos</span>
-          <h2>¡Hablemos y conectemos!</h2>
+          <span className="kicker">Ubicación & Redes</span>
+          <h2>
+            Encuéntranos en <em>{config.brandName}</em>
+          </h2>
         </div>
         <p>
-          ¿Tienes dudas sobre las sesiones o quieres coordinar una visita a tu colegio? Escríbenos
-          por cualquiera de nuestros canales.
+          ¿Tienes alguna duda sobre un corte, disponibilidad o atención a domicilio/eventos?
+          Escríbenos directo o revisa nuestra ubicación.
         </p>
       </div>
+
       <div className="contact-layout">
         <div className="contact-channels">
           <a
@@ -54,27 +57,44 @@ export function Contact({ config }: { config: SiteConfig }) {
             target="_blank"
             rel="noreferrer"
           >
-            <span className="channel-icon whatsapp">
+            <span className="channel-icon">
               <Icon name="whatsapp" />
             </span>
             <span>
               <strong>WhatsApp directo</strong>
-              <small>Conversemos por chat</small>
+              <small>Consultas rápidas por chat</small>
             </span>
             <Icon name="arrow" size={19} />
           </a>
+
           <a href={`tel:${config.whatsappNumber}`}>
-            <span className="channel-icon phone">
+            <span className="channel-icon">
               <Icon name="phone" />
             </span>
             <span>
-              <strong>Llámanos</strong>
+              <strong>Teléfono</strong>
               <small>{config.phoneDisplay}</small>
             </span>
             <Icon name="arrow" size={19} />
           </a>
+
+          <a
+            href={config.googleMapsUrl || "https://maps.google.com"}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span className="channel-icon">
+              <Icon name="map" />
+            </span>
+            <span>
+              <strong>Cómo llegar</strong>
+              <small>{config.addressText}</small>
+            </span>
+            <Icon name="arrow" size={19} />
+          </a>
+
           <a href={`mailto:${config.adminEmail}`}>
-            <span className="channel-icon mail">
+            <span className="channel-icon">
               <Icon name="mail" />
             </span>
             <span>
@@ -83,18 +103,32 @@ export function Contact({ config }: { config: SiteConfig }) {
             </span>
             <Icon name="arrow" size={19} />
           </a>
+
           <div className="social-row">
-            <span>Síguenos y comparte</span>
-            <a
-              href={config.instagramUrl || "https://instagram.com"}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Instagram"
-            >
-              <Icon name="instagram" />
-            </a>
+            <span>Síguenos en redes</span>
+            {config.instagramUrl && (
+              <a
+                href={config.instagramUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram"
+              >
+                <Icon name="instagram" />
+              </a>
+            )}
+            {config.tiktokUrl && (
+              <a
+                href={config.tiktokUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="TikTok"
+              >
+                <Icon name="tiktok" />
+              </a>
+            )}
           </div>
         </div>
+
         <form className="contact-form" onSubmit={(e) => void handleContactSubmit(e)}>
           <div className="form-grid">
             <label>
@@ -102,8 +136,8 @@ export function Contact({ config }: { config: SiteConfig }) {
               <input name="name" required placeholder="Tu nombre" />
             </label>
             <label>
-              Correo o WhatsApp
-              <input name="contactInfo" required placeholder="¿Cómo te contactamos?" />
+              WhatsApp o correo
+              <input name="contactInfo" required placeholder="¿Cómo te respondemos?" />
             </label>
             <label className="full">
               Motivo
@@ -111,16 +145,23 @@ export function Contact({ config }: { config: SiteConfig }) {
                 <option value="" disabled>
                   Selecciona una opción
                 </option>
-                <option value="Duda general">Duda general</option>
-                <option value="Consulta sobre abonos">Consulta sobre abonos</option>
-                <option value="Solicitud para escuela o jardín">
-                  Solicitud para escuela o jardín
+                <option value="Consulta sobre corte o estilo">
+                  Consulta sobre corte o estilo
+                </option>
+                <option value="Consulta sobre horarios">Consulta sobre horarios</option>
+                <option value="Atención especial / eventos">
+                  Atención especial / eventos
                 </option>
               </select>
             </label>
             <label className="full">
               Mensaje
-              <textarea name="message" required rows={4} placeholder="Escribe tu mensaje aquí" />
+              <textarea
+                name="message"
+                required
+                rows={4}
+                placeholder="Escribe tu mensaje aquí..."
+              />
             </label>
           </div>
           <button className="button" type="submit" disabled={sending}>

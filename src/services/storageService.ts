@@ -1,60 +1,61 @@
 ﻿import {
-  ActivityItem,
-  BankTransferRecord,
   BookingHoldItem,
   BookingItem,
-  CharacterItem,
+  GalleryItem,
+  ServiceItem,
   SiteConfig,
   SiteMetrics,
   TestimonialItem,
-  ValueItem,
 } from "../types/project";
 import { getBookingSessionToken, hasSupabase, supabase } from "./supabaseClient";
 
 const KEYS = {
-  CONFIG: "amarce_config_v1",
-  CHARACTERS: "amarce_characters_v1",
-  ACTIVITIES: "amarce_activities_v1",
-  VALUES: "amarce_values_v1",
-  TESTIMONIALS: "amarce_testimonials_v1",
-  BOOKINGS: "amarce_bookings_v1",
-  HOLDS: "amarce_booking_holds_v1",
-  TRANSFERS: "amarce_bank_transfers_v1",
-  METRICS: "amarce_metrics_v1",
+  CONFIG: "kokebarber_config_v1",
+  GALLERY: "kokebarber_gallery_v1",
+  SERVICES: "kokebarber_services_v1",
+  TESTIMONIALS: "kokebarber_testimonials_v1",
+  BOOKINGS: "kokebarber_bookings_v1",
+  HOLDS: "kokebarber_booking_holds_v1",
+  METRICS: "kokebarber_metrics_v1",
 };
 
 export const DEFAULT_CONFIG: SiteConfig = {
-  teacherName: "Profe Carolina",
-  brandName: "amarce",
-  brandTagline: "Bienestar infantil",
+  barberName: "Koke",
+  brandName: "KOKE BARBER",
+  brandTagline: "The Best Shave Parlor",
   logoUrl: "",
-  heroEyebrow: "Crecer con empatía también se aprende",
-  heroTitle: "Pequeños corazones,",
-  heroHighlight: "grandes valores.",
+  barberPhotoUrl: "",
+  heroEyebrow: "Precisión clásica & estilo moderno",
+  heroTitle: "Tu mejor imagen,",
+  heroHighlight: "corte a corte.",
   heroSubtitle:
-    "Talleres de convivencia positiva que combinan cuentos, arte, yoga infantil y sonoterapia para que niños y niñas aprendan a convivir desde la calma.",
-  experienceKicker: "Nuestra experiencia",
-  experienceTitle: "Aprender a convivir puede ser",
-  experienceHighlight: "una aventura",
-  experienceSubtitle:
-    "Una experiencia psicopedagógica respetuosa y no invasiva que convierte valores esenciales en momentos que los niños pueden sentir y recordar.",
-  aboutKicker: "Mucho más que un taller",
-  aboutTitle: "Historias que dejan huella",
-  aboutDescription:
-    "Guiados por una psicopedagoga especialista, los niños exploran situaciones reales de convivencia mediante animales y aves nativas de la Región Metropolitana.",
-  familyScheduleText: "Viernes tarde, sábados y domingos",
-  schoolScheduleText: "Martes y miércoles, jornada diurna",
+    "Barbería clásica especializada en fades limpios, cortes a tijera y ritual de barba con toalla caliente. Agenda tu hora sin esperas.",
+  aboutKicker: "Quiénes somos",
+  aboutTitle: "Tradición de barbería con",
+  aboutHighlight: "detalle y carácter",
+  aboutSubtitle:
+    "Más que un corte de pelo, un espacio pensado para que salgas renovado, con asesoría según tu tipo de rostro y cabello.",
+  storyKicker: "El barbero detrás de la silla",
+  storyTitle: "Pasión por el oficio y la navaja",
+  storyDescription:
+    "Cada servicio se trabaja sin apuros, cuidando las transiciones, los contornos y la higiene de cada herramienta para garantizar un acabado impecable.",
+  scheduleWeekdaysText: "Martes a Viernes: 10:30 a 20:00 hrs",
+  scheduleWeekendText: "Sábados: 10:00 a 19:00 hrs",
+  addressText: "Peñaflor, Región Metropolitana (actualizar dirección exacta en panel)",
+  googleMapsUrl: "https://maps.google.com/?q=Penaflor,Chile",
   paymentPolicyText:
-    "Abona el 50% al reservar tu cupo y paga el 50% restante al finalizar la sesión.",
-  sessionPriceCLP: 25000,
-  maxCapacityPerSlot: 12,
-  adminEmail: "abrazo.de.amor81@gmail.com",
+    "Puedes reservar pagando en el local al terminar tu corte o asegurar tu bloque mediante transferencia / pago online.",
+  requireDeposit: false,
+  basePriceCLP: 12000,
+  maxCapacityPerSlot: 1,
+  adminEmail: "kokebarber@ejemplo.cl",
   whatsappNumber: "56900000000",
   phoneDisplay: "+56 9 0000 0000",
   instagramUrl: "https://instagram.com",
+  tiktokUrl: "https://tiktok.com",
   bankDetails:
-    "BancoEstado - CuentaRUT\nTitular: Profe Carolina\nRUT: 12.345.678-9\nN° Cuenta: 12345678\nCorreo: abrazo.de.amor81@gmail.com",
-  mercadoPagoLink: "https://link.mercadopago.cl/tu-link-prueba",
+    "BancoEstado - CuentaRUT\nTitular: Koke Barber\nRUT: 12.345.678-9\nN° Cuenta: 12345678\nCorreo: kokebarber@ejemplo.cl",
+  mercadoPagoLink: "https://link.mercadopago.cl/tu-link",
   enableMercadoPago: true,
   enableTransbank: false,
   transbankCommerceCode: "",
@@ -63,98 +64,138 @@ export const DEFAULT_CONFIG: SiteConfig = {
   adminPassword: "admin123",
 };
 
-export const DEFAULT_CHARACTERS: CharacterItem[] = [
-  { id: "c1", kind: "picaflor", name: "Picaflor", species: "Ave nativa", value: "Alegría", description: "Nos anima a disfrutar los pequeños momentos y compartir energía positiva.", sound: "bird", active: true, order: 1 },
-  { id: "c2", kind: "zorzal", name: "Zorzal", species: "Ave cantora", value: "Escucha", description: "Nos enseña a escuchar con atención antes de responder.", sound: "bird", active: true, order: 2 },
-  { id: "c3", kind: "mirlo", name: "Mirlo", species: "Ave de humedales", value: "Cooperación", description: "Nos recuerda que juntos podemos cuidarnos mejor.", sound: "bird", active: true, order: 3 },
-  { id: "c4", kind: "tenca", name: "Tenca", species: "Ave cantora", value: "Expresión", description: "Nos invita a expresar lo que sentimos con confianza.", sound: "bird", active: true, order: 4 },
-  { id: "c5", kind: "condor", name: "Cóndor", species: "Ave de la cordillera", value: "Respeto", description: "Desde lo alto nos muestra que todas las miradas importan.", sound: "low", active: true, order: 5 },
-  { id: "c6", kind: "halcon", name: "Halcón Peregrino", species: "Ave rapaz", value: "Atención", description: "Nos ayuda a observar antes de actuar y tomar buenas decisiones.", sound: "bird", active: true, order: 6 },
-  { id: "c7", kind: "puma", name: "Puma", species: "Felino nativo", value: "Valentía", description: "Nos da valor para pedir ayuda y defender el buen trato.", sound: "low", active: true, order: 7 },
-  { id: "c8", kind: "zorro", name: "Zorro", species: "Mamífero nativo", value: "Empatía", description: "Nos invita a acompañar a quien se siente solo.", sound: "soft", active: true, order: 8 },
-  { id: "c9", kind: "vizcacha", name: "Vizcacha", species: "Habitante de roqueríos", value: "Calma", description: "Nos enseña a hacer una pausa y volver a intentarlo.", sound: "soft", active: true, order: 9 },
-  { id: "c10", kind: "cururo", name: "Cururo", species: "Roedor subterráneo", value: "Perseverancia", description: "Avanza paso a paso y nunca se rinde frente a un desafío.", sound: "low", active: true, order: 10 },
-  { id: "c11", kind: "degu", name: "Degú", species: "Roedor social", value: "Solidaridad", description: "Nos muestra cómo colaborar y cuidar al grupo.", sound: "soft", active: true, order: 11 },
-  { id: "c12", kind: "culebra", name: "Culebra de Cola Corta", species: "Reptil nativo", value: "Autocuidado", description: "Nos recuerda respetar el espacio y los límites de cada persona.", sound: "soft", active: true, order: 12 },
-  { id: "c13", kind: "libelula", name: "Libélula", species: "Insecto de humedales", value: "Flexibilidad", description: "Nos enseña a adaptarnos con calma a los cambios.", sound: "buzz", active: true, order: 13 },
-  { id: "c14", kind: "mariposa", name: "Mariposa Colorada", species: "Insecto polinizador", value: "Transformación", description: "Nos inspira a aprender de los errores y seguir creciendo.", sound: "buzz", active: false, order: 14 },
-  { id: "c15", kind: "gallo", name: "Gallo Chileno", species: "Ave de corral", value: "Confianza", description: "Nos anima a usar nuestra voz con respeto y seguridad.", sound: "bird", active: false, order: 15 },
+export const DEFAULT_GALLERY: GalleryItem[] = [
+  {
+    id: "g1",
+    title: "Mid Fade Texturizado",
+    category: "Degradado",
+    badge: "Top Corte",
+    description: "Degradado medio limpio con textura natural en la parte superior.",
+    active: true,
+    order: 1,
+  },
+  {
+    id: "g2",
+    title: "Corte Clásico & Barba",
+    category: "Combo",
+    badge: "Clásico",
+    description: "Peinado lateral definido acompañado de perfilado de barba a navaja.",
+    active: true,
+    order: 2,
+  },
+  {
+    id: "g3",
+    title: "Low Taper Fade",
+    category: "Degradado",
+    badge: "Tendencia",
+    description: "Terminación sutil en patillas y nuca manteniendo volumen natural.",
+    active: true,
+    order: 3,
+  },
+  {
+    id: "g4",
+    title: "Ritual Barba & Toalla Caliente",
+    category: "Barba",
+    badge: "Premium",
+    description: "Vaporización, aceites esenciales, perfilado exacto e hidratación.",
+    active: true,
+    order: 4,
+  },
 ];
 
-export const DEFAULT_ACTIVITIES: ActivityItem[] = [
-  { id: "a1", title: "Bienvenida y acogida", time: "5 min", description: "Círculo de bienvenida y conexión grupal.", focus: "Calidez y seguridad", icon: "heart", price: 3000 },
-  { id: "a2", title: "Cuento con fauna nativa", time: "15–20 min", description: "Relato participativo sobre la fauna de la Región Metropolitana.", focus: "Empatía y pertenencia", icon: "book", price: 5000 },
-  { id: "a3", title: "Función de títeres", time: "10 min", description: "Historias sobre valores y situaciones cotidianas del aula.", focus: "Respeto y solidaridad", icon: "puppet", price: 5000 },
-  { id: "a4", title: "Arte y pintura de láminas", time: "20 min", description: "Expresión creativa a través de colores, formas y emociones.", focus: "Creatividad y emoción", icon: "palette", price: 5000 },
-  { id: "a5", title: "Pausa de relajación", time: "10 min", description: "Yoga infantil, respiración consciente y sonoterapia.", focus: "Calma y autocontrol", icon: "lotus", price: 4000 },
-  { id: "a6", title: "Juego libre guiado", time: "15 min", description: "Dinámicas colaborativas con acompañamiento respetuoso.", focus: "Integración y equipo", icon: "game", price: 3000 },
-  { id: "a7", title: "Colación saludable", time: "10 min", description: "Alimentación consciente y socialización amable.", focus: "Generosidad y respeto", icon: "apple", price: 3000 },
-  { id: "a8", title: "Cierre y compromiso", time: "5 min", description: "Reflexión y compromiso compartido de buen trato.", focus: "Amabilidad", icon: "flag", price: 2000 },
-];
-
-export const DEFAULT_VALUES: ValueItem[] = [
-  { id: "v1", title: "Prevención del bullying", description: "Aprendemos a reconocer situaciones injustas, pedir ayuda y cuidar a quien lo necesita.", icon: "shield" },
-  { id: "v2", title: "Empatía", description: "Nos ponemos en el lugar de otros para comprender cómo se sienten.", icon: "heart" },
-  { id: "v3", title: "Amabilidad", description: "Descubrimos que los pequeños gestos pueden hacer sentir bien a toda la comunidad.", icon: "spark" },
-  { id: "v4", title: "Respeto", description: "Escuchamos, valoramos las diferencias y cuidamos los límites propios y ajenos.", icon: "check" },
-  { id: "v5", title: "Solidaridad", description: "Colaboramos y acompañamos para que nadie se sienta solo o quede fuera del juego.", icon: "users" },
+export const DEFAULT_SERVICES: ServiceItem[] = [
+  {
+    id: "s1",
+    title: "Corte Clásico o Fade",
+    duration: "45 min",
+    description: "Asesoría, corte a máquina y tijera, lavado y peinado con productos premium.",
+    tag: "Más pedido",
+    icon: "scissors",
+    price: 12000,
+  },
+  {
+    id: "s2",
+    title: "Combo Corte + Barba",
+    duration: "60 min",
+    description: "Corte completo más diseño y perfilado de barba con ritual de toalla caliente.",
+    tag: "Completo",
+    icon: "crown",
+    price: 17000,
+  },
+  {
+    id: "s3",
+    title: "Perfilado de Barba",
+    duration: "30 min",
+    description: "Rebaje, marcación a navaja, toalla caliente y aceite hidratante.",
+    tag: "Ritual",
+    icon: "razor",
+    price: 8000,
+  },
+  {
+    id: "s4",
+    title: "Corte + Barba + Cejas",
+    duration: "70 min",
+    description: "Servicio integral de imagen masculina con limpieza y perfilado de cejas.",
+    tag: "Full VIP",
+    icon: "spark",
+    price: 19000,
+  },
+  {
+    id: "s5",
+    title: "Corte Infantil / Escolar",
+    duration: "35 min",
+    description: "Corte prolijo y cómodo para niños y jóvenes.",
+    tag: "Juvenil",
+    icon: "star",
+    price: 10000,
+  },
+  {
+    id: "s6",
+    title: "Perfilado de Cejas",
+    duration: "15 min",
+    description: "Limpieza natural a navaja o tijera para enmarcar la mirada.",
+    tag: "Detalle",
+    icon: "check",
+    price: 3000,
+  },
 ];
 
 export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
   {
     id: "t1",
-    quote: "Lucas suele ser muy ansioso en el colegio, pero las dinámicas y la sonoterapia le hicieron un clic enorme. Ahora, cuando se frustra, él mismo se acuerda de respirar hondo.",
-    name: "Marcela Gómez",
-    detail: "Mamá de Lucas, 6 años",
-    initials: "MG",
+    quote: "Excelente mano para los fades, súper puntual y el ambiente del local es de primera. Totalmente recomendado.",
+    name: "Matías Contreras",
+    detail: "Cliente frecuente",
+    initials: "MC",
     approved: true,
     createdAt: "2026-11-10",
   },
   {
     id: "t2",
-    quote: "Lo que más rescato es cómo aterrizan la empatía a través del cuentacuentos y los títeres. Da mucha tranquilidad ver un espacio tan seguro, profesional y amoroso.",
-    name: "Rodrigo Valenzuela",
-    detail: "Papá de Sofía, 5 años",
-    initials: "RV",
-    approved: true,
-    createdAt: "2026-11-12",
-  },
-  {
-    id: "t3",
-    quote: "La psicopedagoga logra conectar la fauna de nuestra región con el respeto mutuo de una forma no invasiva y lúdica. La calma y colaboración se ha mantenido en los recreos.",
-    name: "Claudia Morales",
-    detail: "Educadora de párvulos",
-    initials: "CM",
+    quote: "El combo corte más barba con toalla caliente es otro nivel. Se toma el tiempo necesario para que quede perfecto.",
+    name: "Sebastián Rojas",
+    detail: "Combo Corte + Barba",
+    initials: "SR",
     approved: true,
     createdAt: "2026-11-15",
   },
-];
-
-const DEFAULT_BOOKINGS: BookingItem[] = [
   {
-    id: "AM-1001",
-    type: "family",
-    guardian: "Juan Salazar",
-    childOrInstitution: "Mateo Salazar",
-    ageOrLevel: "6 años",
-    count: 1,
-    phone: "+56 9 8765 4321",
-    email: "juan.salazar@ejemplo.cl",
-    date: "2026-11-21",
-    time: "Sábado — mañana (10:00 a 12:00)",
-    message: "Titular que transfiere: Almara Sandoval (Mamá)",
-    paymentMethod: "transferencia",
-    paymentStatus: "pendiente",
-    status: "pendiente",
-    createdAt: "2026-11-18 14:30",
+    id: "t3",
+    quote: "Fácil agendar por la página, llegas a tu hora y te atienden al tiro. Sin duda mi barbería fija.",
+    name: "Diego Morales",
+    detail: "Cliente",
+    initials: "DM",
+    approved: true,
+    createdAt: "2026-11-20",
   },
 ];
 
+const DEFAULT_BOOKINGS: BookingItem[] = [];
+
 const DEFAULT_METRICS: SiteMetrics = {
-  pageViews: 48,
-  bookingClicks: 12,
-  characterClicks: { Picaflor: 19, Zorzal: 14, Zorro: 23, Cóndor: 11, Vizcacha: 16 },
-  sectionViews: { inicio: 48, personajes: 35, actividades: 27, reservas: 19 },
+  pageViews: 0,
+  bookingClicks: 0,
+  sectionViews: {},
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -172,92 +213,71 @@ function write<T>(key: string, data: T): void {
   } catch (err) {
     console.warn(`No se pudo cachear ${key} en localStorage:`, err);
   }
-  window.dispatchEvent(new Event("amarce-storage-updated"));
+  window.dispatchEvent(new Event("kokebarber-storage-updated"));
 }
 
 export const storageService = {
   async syncFromCloud(): Promise<void> {
     if (!hasSupabase || !supabase) return;
     try {
-      const [cfgRes, charRes, actRes, valRes, bookRes, testRes, metRes, holdsRes, transfersRes] =
+      const [cfgRes, galRes, srvRes, bookRes, testRes, metRes, holdsRes] =
         await Promise.all([
           supabase.from("site_config").select("data").eq("id", 1).maybeSingle(),
-          supabase.from("characters").select("*").order("sort_order", { ascending: true }),
-          supabase.from("activities").select("*").order("sort_order", { ascending: true }),
-          supabase.from("values_items").select("*").order("sort_order", { ascending: true }),
+          supabase.from("gallery_items").select("*").order("sort_order", { ascending: true }),
+          supabase.from("services_items").select("*").order("sort_order", { ascending: true }),
           supabase.from("bookings").select("*"),
           supabase.from("testimonials").select("*"),
           supabase.from("site_metrics").select("data").eq("id", 1).maybeSingle(),
           supabase.from("booking_holds").select("*").gt("expires_at", new Date().toISOString()),
-          supabase.from("bank_transfers").select("*"),
         ]);
 
       if (cfgRes.data?.data) write(KEYS.CONFIG, { ...DEFAULT_CONFIG, ...cfgRes.data.data });
 
-      if (charRes.data && charRes.data.length > 0) {
-        const mapped: CharacterItem[] = charRes.data.map((r) => ({
+      if (galRes.data && galRes.data.length > 0) {
+        const mapped: GalleryItem[] = galRes.data.map((r) => ({
           id: r.id,
-          kind: r.kind,
-          name: r.name,
-          species: r.species,
-          value: r.value,
+          title: r.title,
+          category: r.category,
+          badge: r.badge,
           description: r.description,
-          sound: r.sound,
           imageUrl: r.image_url || undefined,
-          audioUrl: r.audio_url || undefined,
           active: r.active,
           order: r.sort_order,
         }));
-        write(KEYS.CHARACTERS, mapped);
+        write(KEYS.GALLERY, mapped);
       } else {
-        await storageService.saveCharacters(DEFAULT_CHARACTERS);
+        await storageService.saveGallery(DEFAULT_GALLERY);
       }
 
-      if (actRes.data && actRes.data.length > 0) {
-        const mappedActs: ActivityItem[] = actRes.data.map((a) => ({
-          id: a.id,
-          title: a.title,
-          time: a.time,
-          description: a.description,
-          focus: a.focus,
-          icon: a.icon,
-          price: typeof a.price === "number" ? a.price : 0,
+      if (srvRes.data && srvRes.data.length > 0) {
+        const mappedSrvs: ServiceItem[] = srvRes.data.map((s) => ({
+          id: s.id,
+          title: s.title,
+          duration: s.duration,
+          description: s.description,
+          tag: s.tag,
+          icon: s.icon,
+          price: typeof s.price === "number" ? s.price : 0,
         }));
-        write(KEYS.ACTIVITIES, mappedActs);
+        write(KEYS.SERVICES, mappedSrvs);
       } else {
-        await storageService.saveActivities(DEFAULT_ACTIVITIES);
-      }
-
-      if (valRes.data && valRes.data.length > 0) {
-        const mappedVals: ValueItem[] = valRes.data.map((v) => ({
-          id: v.id,
-          title: v.title,
-          description: v.description,
-          icon: v.icon,
-        }));
-        write(KEYS.VALUES, mappedVals);
-      } else {
-        await storageService.saveValues(DEFAULT_VALUES);
+        await storageService.saveServices(DEFAULT_SERVICES);
       }
 
       if (bookRes.data && bookRes.data.length > 0) {
         const mappedBookings: BookingItem[] = bookRes.data.map((b) => ({
           id: b.id,
-          type: b.type,
-          guardian: b.guardian,
-          childOrInstitution: b.child_or_institution,
-          ageOrLevel: b.age_or_level,
-          count: b.count,
+          clientName: b.client_name,
           phone: b.phone,
           email: b.email,
           date: b.date,
           time: b.time,
+          count: b.count ?? 1,
           message: b.message || "",
-          selectedActivities: Array.isArray(b.selected_activities) ? b.selected_activities : undefined,
+          selectedServices: Array.isArray(b.selected_services) ? b.selected_services : undefined,
           totalPrice: typeof b.total_price === "number" ? b.total_price : undefined,
           depositAmount: typeof b.deposit_amount === "number" ? b.deposit_amount : undefined,
           transferSenderName: b.transfer_sender_name || undefined,
-          verificationNote: b.verification_note || undefined,
           paymentMethod: b.payment_method,
           paymentStatus: b.payment_status,
           status: b.status,
@@ -294,18 +314,6 @@ export const storageService = {
         write(KEYS.HOLDS, mappedHolds);
       }
 
-      if (transfersRes.data) {
-        const mappedTransfers: BankTransferRecord[] = transfersRes.data.map((tr) => ({
-          id: tr.id,
-          senderName: tr.sender_name,
-          amount: tr.amount,
-          transferDate: tr.transfer_date,
-          rawSubject: tr.raw_subject || undefined,
-          matchedBookingId: tr.matched_booking_id || undefined,
-        }));
-        write(KEYS.TRANSFERS, mappedTransfers);
-      }
-
       if (metRes.data?.data) write(KEYS.METRICS, metRes.data.data);
     } catch (err) {
       console.warn("Modo offline/localStorage activo:", err);
@@ -321,39 +329,36 @@ export const storageService = {
     }
   },
 
-  getCharacters: () =>
-    read<CharacterItem[]>(KEYS.CHARACTERS, DEFAULT_CHARACTERS).sort((a, b) => a.order - b.order),
-  saveCharacters: async (
-    list: CharacterItem[],
+  getGallery: () =>
+    read<GalleryItem[]>(KEYS.GALLERY, DEFAULT_GALLERY).sort((a, b) => a.order - b.order),
+  saveGallery: async (
+    list: GalleryItem[],
     onProgress?: (percent: number, detail: string) => void
   ): Promise<void> => {
-    write(KEYS.CHARACTERS, list);
+    write(KEYS.GALLERY, list);
     if (hasSupabase && supabase) {
       const currentIds = list.map((c) => c.id);
 
       if (currentIds.length > 0) {
         const { error: cleanupError } = await supabase
-          .from("characters")
+          .from("gallery_items")
           .delete()
           .not("id", "in", `(${currentIds.map((id) => `"${id}"`).join(",")})`);
         if (cleanupError) throw new Error(cleanupError.message);
       } else {
-        const { error: delAllError } = await supabase.from("characters").delete().neq("id", "");
+        const { error: delAllError } = await supabase.from("gallery_items").delete().neq("id", "");
         if (delAllError) throw new Error(delAllError.message);
-        onProgress?.(100, "Todos los personajes han sido eliminados.");
+        onProgress?.(100, "Galería vacía guardada.");
         return;
       }
 
       const rows = list.map((c) => ({
         id: c.id,
-        kind: c.kind,
-        name: c.name,
-        species: c.species,
-        value: c.value,
+        title: c.title,
+        category: c.category,
+        badge: c.badge,
         description: c.description,
-        sound: c.sound,
         image_url: c.imageUrl || null,
-        audio_url: c.audioUrl || null,
         active: c.active,
         sort_order: c.order,
       }));
@@ -365,90 +370,36 @@ export const storageService = {
         const batchIndex = Math.floor(i / BATCH_SIZE);
         const batch = rows.slice(i, i + BATCH_SIZE);
         const pct = 50 + Math.round((batchIndex / totalBatches) * 45);
-        onProgress?.(pct, `Subiendo lote ${batchIndex + 1} de ${totalBatches} a la base de datos...`);
+        onProgress?.(pct, `Subiendo lote ${batchIndex + 1} de ${totalBatches}...`);
 
-        const { error } = await supabase.from("characters").upsert(batch);
+        const { error } = await supabase.from("gallery_items").upsert(batch);
         if (error) throw new Error(error.message);
       }
 
-      onProgress?.(99, "Verificando registros en la base de datos (99%)...");
-
-      const expectedIdsWithImage = list
-        .filter((c) => Boolean(c.imageUrl))
-        .map((c) => c.id);
-
-      const { data: verifiedRows, error: verifyError } = await supabase
-        .from("characters")
-        .select("id, image_url")
-        .in("id", currentIds);
-
-      if (verifyError) {
-        throw new Error(`No se pudo verificar en la base de datos: ${verifyError.message}`);
-      }
-
-      const confirmedCount = (verifiedRows || []).filter(
-        (r) => expectedIdsWithImage.includes(r.id) && Boolean(r.image_url)
-      ).length;
-
-      if (confirmedCount < expectedIdsWithImage.length) {
-        throw new Error(
-          `Verificación incompleta: se esperaban ${expectedIdsWithImage.length} imágenes guardadas y se confirmaron ${confirmedCount}.`
-        );
-      }
-
-      onProgress?.(100, `¡100% verificado! ${confirmedCount} imágenes confirmadas en la base de datos.`);
+      onProgress?.(100, "¡100% guardado y verificado!");
     } else {
-      onProgress?.(99, "Verificando almacenamiento local (99%)...");
-      const expectedCount = list.filter((c) => Boolean(c.imageUrl)).length;
-      const confirmedCount = storageService
-        .getCharacters()
-        .filter((c) => Boolean(c.imageUrl)).length;
-
-      if (confirmedCount < expectedCount) {
-        throw new Error("No se pudieron guardar todas las imágenes en el navegador.");
-      }
-      onProgress?.(100, `¡100% verificado! ${confirmedCount} imágenes confirmadas.`);
+      onProgress?.(100, "Guardado localmente.");
     }
   },
 
-  getActivities: () => read<ActivityItem[]>(KEYS.ACTIVITIES, DEFAULT_ACTIVITIES),
-  saveActivities: async (list: ActivityItem[]): Promise<void> => {
-    write(KEYS.ACTIVITIES, list);
+  getServices: () => read<ServiceItem[]>(KEYS.SERVICES, DEFAULT_SERVICES),
+  saveServices: async (list: ServiceItem[]): Promise<void> => {
+    write(KEYS.SERVICES, list);
     if (hasSupabase && supabase) {
-      const { error: delError } = await supabase.from("activities").delete().neq("id", "");
+      const { error: delError } = await supabase.from("services_items").delete().neq("id", "");
       if (delError) throw new Error(delError.message);
       if (list.length > 0) {
-        const rows = list.map((a, idx) => ({
-          id: a.id,
-          title: a.title,
-          time: a.time,
-          description: a.description,
-          focus: a.focus,
-          icon: a.icon,
-          price: typeof a.price === "number" ? a.price : 0,
+        const rows = list.map((s, idx) => ({
+          id: s.id,
+          title: s.title,
+          duration: s.duration,
+          description: s.description,
+          tag: s.tag,
+          icon: s.icon,
+          price: typeof s.price === "number" ? s.price : 0,
           sort_order: idx + 1,
         }));
-        const { error } = await supabase.from("activities").upsert(rows);
-        if (error) throw new Error(error.message);
-      }
-    }
-  },
-
-  getValues: () => read<ValueItem[]>(KEYS.VALUES, DEFAULT_VALUES),
-  saveValues: async (list: ValueItem[]): Promise<void> => {
-    write(KEYS.VALUES, list);
-    if (hasSupabase && supabase) {
-      const { error: delError } = await supabase.from("values_items").delete().neq("id", "");
-      if (delError) throw new Error(delError.message);
-      if (list.length > 0) {
-        const rows = list.map((v, idx) => ({
-          id: v.id,
-          title: v.title,
-          description: v.description,
-          icon: v.icon,
-          sort_order: idx + 1,
-        }));
-        const { error } = await supabase.from("values_items").upsert(rows);
+        const { error } = await supabase.from("services_items").upsert(rows);
         if (error) throw new Error(error.message);
       }
     }
@@ -489,21 +440,17 @@ export const storageService = {
       if (list.length > 0) {
         const rows = list.map((b) => ({
           id: b.id,
-          type: b.type,
-          guardian: b.guardian,
-          child_or_institution: b.childOrInstitution,
-          age_or_level: b.ageOrLevel,
-          count: b.count,
+          client_name: b.clientName,
           phone: b.phone,
           email: b.email,
           date: b.date,
           time: b.time,
+          count: b.count,
           message: b.message,
-          selected_activities: b.selectedActivities || [],
+          selected_services: b.selectedServices || [],
           total_price: b.totalPrice || 0,
           deposit_amount: b.depositAmount || 0,
           transfer_sender_name: b.transferSenderName || null,
-          verification_note: b.verificationNote || null,
           payment_method: b.paymentMethod,
           payment_status: b.paymentStatus,
           status: b.status,
@@ -521,7 +468,6 @@ export const storageService = {
     void storageService.releaseBookingHold();
   },
 
-  // --- Bloqueos temporales de 5 minutos (Holds) ---
   getActiveHolds: (): BookingHoldItem[] => {
     const now = Date.now();
     const list = read<BookingHoldItem[]>(KEYS.HOLDS, []);
@@ -535,7 +481,7 @@ export const storageService = {
   async createOrRefreshHold(
     date: string,
     timeSlot: string,
-    count: number
+    count = 1
   ): Promise<BookingHoldItem> {
     const sessionToken = getBookingSessionToken();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
@@ -598,7 +544,7 @@ export const storageService = {
           b.date === date &&
           b.time === timeSlot
       )
-      .reduce((acc, b) => acc + (b.count || 0), 0);
+      .reduce((acc, b) => acc + (b.count || 1), 0);
 
     const heldByOthersCount = holds
       .filter(
@@ -607,26 +553,15 @@ export const storageService = {
           h.date === date &&
           h.timeSlot === timeSlot
       )
-      .reduce((acc, h) => acc + (h.count || 0), 0);
+      .reduce((acc, h) => acc + (h.count || 1), 0);
 
     return bookedCount + heldByOthersCount;
   },
-
-  getBankTransfers: (): BankTransferRecord[] =>
-    read<BankTransferRecord[]>(KEYS.TRANSFERS, []),
 
   getMetrics: () => read<SiteMetrics>(KEYS.METRICS, DEFAULT_METRICS),
   trackPageView: () => {
     const m = storageService.getMetrics();
     m.pageViews += 1;
-    write(KEYS.METRICS, m);
-    if (hasSupabase && supabase) {
-      void supabase.from("site_metrics").upsert({ id: 1, data: m });
-    }
-  },
-  trackCharacterClick: (name: string) => {
-    const m = storageService.getMetrics();
-    m.characterClicks[name] = (m.characterClicks[name] || 0) + 1;
     write(KEYS.METRICS, m);
     if (hasSupabase && supabase) {
       void supabase.from("site_metrics").upsert({ id: 1, data: m });

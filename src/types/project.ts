@@ -1,45 +1,48 @@
 ﻿export type IconName =
-  | "apple" | "arrow" | "book" | "calendar" | "check" | "clock" | "flag"
-  | "game" | "heart" | "instagram" | "lotus" | "mail" | "menu" | "palette"
-  | "phone" | "play" | "puppet" | "school" | "shield" | "speaker" | "spark"
-  | "tiktok" | "users" | "whatsapp" | "x" | "youtube";
-
-export type AnimalKind =
-  | "picaflor" | "zorzal" | "mirlo" | "tenca" | "condor" | "halcon"
-  | "puma" | "zorro" | "vizcacha" | "cururo" | "degu" | "culebra"
-  | "libelula" | "mariposa" | "gallo";
+  | "arrow"
+  | "calendar"
+  | "check"
+  | "clock"
+  | "crown"
+  | "flag"
+  | "heart"
+  | "instagram"
+  | "mail"
+  | "map"
+  | "menu"
+  | "phone"
+  | "play"
+  | "razor"
+  | "scissors"
+  | "shield"
+  | "spark"
+  | "star"
+  | "tiktok"
+  | "users"
+  | "whatsapp"
+  | "x";
 
 export type OnlinePaymentProvider = "mercadopago" | "transbank" | "khipu";
 
-export interface CharacterItem {
+export interface GalleryItem {
   id: string;
-  kind: AnimalKind;
-  name: string;
-  species: string;
-  value: string;
+  title: string;
+  category: string;
+  badge: string;
   description: string;
-  sound: "bird" | "low" | "soft" | "buzz";
   imageUrl?: string;
-  audioUrl?: string;
   active: boolean;
   order: number;
 }
 
-export interface ActivityItem {
+export interface ServiceItem {
   id: string;
   title: string;
-  time: string;
+  duration: string;
   description: string;
-  focus: string;
+  tag: string;
   icon: IconName;
-  price?: number;
-}
-
-export interface ValueItem {
-  id: string;
-  title: string;
-  description: string;
-  icon: IconName;
+  price: number;
 }
 
 export interface TestimonialItem {
@@ -61,33 +64,20 @@ export interface BookingHoldItem {
   expiresAt: string;
 }
 
-export interface BankTransferRecord {
-  id: string;
-  senderName: string;
-  amount: number;
-  transferDate: string;
-  rawSubject?: string;
-  matchedBookingId?: string;
-}
-
 export interface BookingItem {
   id: string;
-  type: "family" | "school";
-  guardian: string;
-  childOrInstitution: string;
-  ageOrLevel: string;
-  count: number;
+  clientName: string;
   phone: string;
   email: string;
   date: string;
   time: string;
+  count: number;
   message: string;
-  selectedActivities?: { id: string; title: string; price: number }[];
+  selectedServices?: { id: string; title: string; price: number }[];
   totalPrice?: number;
   depositAmount?: number;
   transferSenderName?: string;
-  verificationNote?: string;
-  paymentMethod: "transferencia" | "mercadopago" | "transbank" | "khipu";
+  paymentMethod: "transferencia" | "mercadopago" | "transbank" | "khipu" | "local";
   paymentStatus: "pendiente" | "pagado";
   status: "pendiente" | "confirmada" | "completada" | "cancelada";
   receiptImage?: string;
@@ -95,32 +85,35 @@ export interface BookingItem {
 }
 
 export interface SiteConfig {
-  teacherName: string;
+  barberName: string;
   brandName: string;
   brandTagline: string;
   logoUrl?: string;
+  barberPhotoUrl?: string;
   heroEyebrow: string;
   heroTitle: string;
   heroHighlight: string;
   heroSubtitle: string;
-  experienceKicker: string;
-  experienceTitle: string;
-  experienceHighlight: string;
-  experienceSubtitle: string;
   aboutKicker: string;
   aboutTitle: string;
-  aboutDescription: string;
-  familyScheduleText: string;
-  schoolScheduleText: string;
+  aboutHighlight: string;
+  aboutSubtitle: string;
+  storyKicker: string;
+  storyTitle: string;
+  storyDescription: string;
+  scheduleWeekdaysText: string;
+  scheduleWeekendText: string;
+  addressText: string;
+  googleMapsUrl: string;
   paymentPolicyText: string;
-  sessionPriceCLP: number;
-  maxCapacityPerSlot?: number;
+  requireDeposit: boolean;
+  basePriceCLP: number;
+  maxCapacityPerSlot: number;
   adminEmail: string;
   whatsappNumber: string;
   phoneDisplay: string;
   instagramUrl: string;
-  tiktokUrl?: string;
-  youtubeUrl?: string;
+  tiktokUrl: string;
   bankDetails: string;
   mercadoPagoLink: string;
   enableMercadoPago?: boolean;
@@ -134,6 +127,5 @@ export interface SiteConfig {
 export interface SiteMetrics {
   pageViews: number;
   bookingClicks: number;
-  characterClicks: Record<string, number>;
   sectionViews: Record<string, number>;
 }

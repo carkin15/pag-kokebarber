@@ -14,28 +14,32 @@ export async function sendBookingEmails(
     return { ok: false, error: "Faltan claves en .env" };
   }
 
-  const childrenSummary =
-    booking.type === "family"
-      ? `Niños/as: ${booking.childOrInstitution} (${booking.ageOrLevel}) | `
-      : `Institución: ${booking.childOrInstitution} (${booking.ageOrLevel}) | `;
+  const servicesSummary =
+    booking.selectedServices && booking.selectedServices.length > 0
+      ? booking.selectedServices.map((s) => `${s.title} ($${s.price.toLocaleString("es-CL")})`).join(", ")
+      : "Servicio general en barbería";
+
+  const paymentLabel =
+    booking.paymentMethod === "transferencia"
+      ? "Transferencia Bancaria"
+      : booking.paymentMethod === "local"
+      ? "Pago presencial en el local"
+      : "Pago Online";
 
   const templateParams = {
     to_email: config.adminEmail,
     nombre_proyecto: config.brandName,
-    tipo_reserva: booking.type === "family" ? "Sesión Familiar" : "Institución Educativa",
-    nombre_contacto: booking.guardian,
-    ninos_o_institucion: booking.childOrInstitution,
-    edades_o_nivel: booking.ageOrLevel,
+    tipo_reserva: `Reserva Barbería (${booking.id})`,
+    nombre_contacto: booking.clientName,
+    ninos_o_institucion: servicesSummary,
+    edades_o_nivel: `Total: $${(booking.totalPrice ?? 0).toLocaleString("es-CL")} CLP`,
     correo_visitante: booking.email,
     telefono: booking.phone,
     fecha: booking.date,
     horario: booking.time,
     cantidad: String(booking.count),
-    metodo_pago:
-      booking.paymentMethod === "transferencia"
-        ? "Transferencia Bancaria"
-        : "Tarjeta / Mercado Pago",
-    mensaje: `${childrenSummary}${booking.message || "Sin observaciones adicionales"}`,
+    metodo_pago: paymentLabel,
+    mensaje: booking.message || "Sin observaciones adicionales",
     datos_bancarios: config.bankDetails,
   };
 
