@@ -32,7 +32,13 @@ function CountryFlag({ code }: { code: string }) {
           <rect width="24" height="5.33" fill="#ffcc00" />
           <rect y="5.33" width="24" height="5.34" fill="#00247d" />
           <rect y="10.67" width="24" height="5.33" fill="#cf142b" />
-          <path d="M8 8.7 A4.5 4.5 0 0 1 16 8.7" fill="none" stroke="#ffffff" strokeWidth="0.9" strokeDasharray="1 1" />
+          <path
+            d="M8 8.7 A4.5 4.5 0 0 1 16 8.7"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth="0.9"
+            strokeDasharray="1 1"
+          />
         </svg>
       );
     case "+54":
@@ -127,7 +133,16 @@ export function PhoneInput({
             onPrefixChange(e.target.value.replace(/\D/g, "").slice(0, 2))
           }
           placeholder={active.mobilePrefix}
-          className="w-10 text-center bg-transparent border-0 text-xs font-bold text-[#d4af37] focus:ring-0 px-1 h-11 shrink-0"
+          className="text-center text-xs font-bold text-[#d4af37] shrink-0"
+          style={{
+            width: "44px",
+            minHeight: "44px",
+            padding: "0 4px",
+            border: 0,
+            borderRadius: 0,
+            background: "transparent",
+            boxShadow: "none",
+          }}
         />
 
         <span className="h-6 w-px bg-white/10 shrink-0" />
@@ -142,7 +157,18 @@ export function PhoneInput({
             onBodyChange(e.target.value.replace(/\D/g, "").slice(0, active.digitsCount))
           }
           placeholder={`12345678 (${active.digitsCount} dígitos)`}
-          className="flex-1 min-w-0 bg-transparent border-0 text-xs text-[#f5f5f5] placeholder:text-[#737373] focus:ring-0 px-3 h-11"
+          className="text-xs text-[#f5f5f5] placeholder:text-[#737373]"
+          style={{
+            width: "auto",
+            flex: "1 1 0%",
+            minWidth: 0,
+            minHeight: "44px",
+            padding: "0 12px",
+            border: 0,
+            borderRadius: 0,
+            background: "transparent",
+            boxShadow: "none",
+          }}
         />
       </div>
 
