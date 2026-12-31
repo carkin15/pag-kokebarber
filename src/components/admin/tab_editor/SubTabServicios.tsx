@@ -1,240 +1,229 @@
 import { useEffect, useState } from "react";
-import { SiteConfig } from "../../../types/project";
+import { IconName, ServiceItem } from "../../../types/project";
+import { SERVICE_ICON_OPTIONS } from "./editorUtils";
 
-export function SubTabReservas({
-  formConfig,
-  setFormConfig,
+export function SubTabServicios({
+  services,
   isBusy,
-  onSave,
+  setIsBusy,
+  onSaveServices,
+  showSaved,
+  showError,
 }: {
-  formConfig: SiteConfig;
-  setFormConfig: (cfg: SiteConfig) => void;
+  services: ServiceItem[];
   isBusy: boolean;
-  onSave: () => void;
+  setIsBusy: (busy: boolean) => void;
+  onSaveServices: (list: ServiceItem[]) => void | Promise<unknown>;
+  showSaved: (msg: string) => void;
+  showError: (msg: string) => void;
 }) {
-  const [priceDraft, setPriceDraft] = useState(
-    formConfig.basePriceCLP > 0 ? String(formConfig.basePriceCLP) : ""
-  );
+  const [list, setList] = useState<ServiceItem[]>(services);
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setPriceDraft(formConfig.basePriceCLP > 0 ? String(formConfig.basePriceCLP) : "");
-  }, [formConfig.basePriceCLP]);
+    setList(services);
+  }, [services]);
+
+  function handleAddService() {
+    setList((prev) => [
+      ...prev,
+      {
+        id: `s-${Date.now()}`,
+        title: "Nuevo Servicio",
+        duration: "45 min",
+        description: "Descripción del corte o servicio.",
+        tag: "Nuevo",
+        icon: "scissors",
+        price: 12000,
+      },
+    ]);
+  }
+
+  function updateService(id: string, patch: Partial<ServiceItem>) {
+    setList((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }
+
+  function handlePriceChange(id: string, raw: string) {
+    const cleanDigits = raw.replace(/\D/g, "");
+    setPriceDrafts((prev) => ({ ...prev, [id]: cleanDigits }));
+    updateService(id, { price: cleanDigits === "" ? 0 : Number(cleanDigits) });
+  }
+
+  function handlePriceBlur(id: string) {
+    setPriceDrafts((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function deleteService(id: string) {
+    setList((prev) => prev.filter((s) => s.id !== id));
+    setPriceDrafts((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function moveService(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return;
+    const copy = [...list];
+    const temp = copy[index];
+    copy[index] = copy[target];
+    copy[target] = temp;
+    setList(copy);
+  }
+
+  async function handleSave() {
+    setIsBusy(true);
+    try {
+      const normalized = list.map((s) => ({
+        ...s,
+        price: Math.max(0, Number.isFinite(s.price) ? s.price : 0),
+      }));
+      await onSaveServices(normalized);
+      setPriceDrafts({});
+      showSaved(`✓ ${normalized.length} servicios y precios actualizados.`);
+    } catch (err) {
+      showError(
+        `Error al guardar servicios: ${err instanceof Error ? err.message : "Error"}.`
+      );
+    } finally {
+      setIsBusy(false);
+    }
+  }
 
   return (
-    <div className="p-6 rounded-3xl bg-[#141414] border border-white/10 grid gap-6 text-[#f5f5f5]">
+    <div className="p-6 rounded-3xl bg-[#141414] border border-white/10 grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl text-[#f5f5f5]">
-            Sección Reservas, Horarios y Medios de Pago
+            Carta de Servicios y Precios ({list.length})
           </h2>
           <p className="text-xs text-[#a3a3a3]">
-            Configura horarios, cupos por bloque, datos bancarios y pasarelas online.
+            Edita los cortes, combos, duración y valor en pesos chilenos (CLP).
           </p>
         </div>
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={onSave}
-          className="button button-small"
-        >
-          {isBusy ? "Guardando..." : "Guardar Reservas y Pagos"}
-        </button>
-      </div>
-
-      <div className="grid md:grid-cols-2 gap-4 text-xs">
-        <label className="grid gap-1 font-bold text-[#c9b38c]">
-          Horario de semana
-          <input
-            value={formConfig.scheduleWeekdaysText}
-            onChange={(e) =>
-              setFormConfig({ ...formConfig, scheduleWeekdaysText: e.target.value })
-            }
-            placeholder="Ej. Martes a Viernes: 10:30 a 20:00 hrs"
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-          />
-        </label>
-
-        <label className="grid gap-1 font-bold text-[#c9b38c]">
-          Horario fin de semana / sábado
-          <input
-            value={formConfig.scheduleWeekendText}
-            onChange={(e) =>
-              setFormConfig({ ...formConfig, scheduleWeekendText: e.target.value })
-            }
-            placeholder="Ej. Sábados: 10:00 a 19:00 hrs"
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-          />
-        </label>
-
-        <label className="grid gap-1 font-bold text-[#c9b38c]">
-          Valor base referencial (CLP)
-          <input
-            type="text"
-            inputMode="numeric"
-            value={priceDraft}
-            onChange={(e) => {
-              const onlyDigits = e.target.value.replace(/[^\d]/g, "");
-              setPriceDraft(onlyDigits);
-              setFormConfig({
-                ...formConfig,
-                basePriceCLP: onlyDigits === "" ? 0 : Number(onlyDigits),
-              });
-            }}
-            placeholder="Ej. 12000"
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-          />
-        </label>
-
-        <label className="grid gap-1 font-bold text-[#c9b38c]">
-          Cupo máximo por bloque horario (clientes)
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={formConfig.maxCapacityPerSlot ?? 1}
-            onChange={(e) =>
-              setFormConfig({
-                ...formConfig,
-                maxCapacityPerSlot: Math.max(1, Number(e.target.value) || 1),
-              })
-            }
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] font-normal"
-          />
-        </label>
-
-        <label className="md:col-span-2 flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#191919] border border-white/10 cursor-pointer">
-          <div>
-            <strong className="text-sm text-[#f5f5f5] block">
-              Exigir abono al reservar
-            </strong>
-            <span className="text-[11px] text-[#a3a3a3]">
-              Si está desactivado, el cliente puede reservar pagando el total en el local.
-            </span>
-          </div>
-          <input
-            type="checkbox"
-            checked={formConfig.requireDeposit ?? false}
-            onChange={(e) =>
-              setFormConfig({ ...formConfig, requireDeposit: e.target.checked })
-            }
-            className="w-4 h-4 accent-[#d4af37] cursor-pointer shrink-0"
-          />
-        </label>
-
-        <label className="grid gap-1 font-bold text-[#c9b38c] md:col-span-2">
-          Política de abono / pago
-          <input
-            value={formConfig.paymentPolicyText}
-            onChange={(e) =>
-              setFormConfig({ ...formConfig, paymentPolicyText: e.target.value })
-            }
-            placeholder="Ej. Puedes reservar pagando en el local o mediante transferencia / pago online."
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-          />
-        </label>
-
-        <label className="grid gap-1 font-bold text-[#c9b38c] md:col-span-2">
-          Datos bancarios para transferencia
-          <textarea
-            rows={4}
-            value={formConfig.bankDetails}
-            onChange={(e) =>
-              setFormConfig({ ...formConfig, bankDetails: e.target.value })
-            }
-            placeholder={"BancoEstado - CuentaRUT\nTitular: ...\nRUT: ...\nN° Cuenta: ..."}
-            className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2.5 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-          />
-        </label>
-      </div>
-
-      {/* PASARELAS DE PAGO ONLINE */}
-      <div className="p-4 rounded-2xl bg-[#191919] border border-white/10 grid gap-4 text-xs">
-        <div>
-          <strong className="text-sm text-[#f5f5f5]">
-            Pasarelas de Pago Online (al elegir Tarjeta / Online)
-          </strong>
-          <p className="text-[#a3a3a3] mt-0.5">
-            Activa los medios que tengas habilitados. El cliente podrá elegir entre ellos
-            al momento de pagar.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-3">
-          {/* Mercado Pago */}
-          <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-white/10 grid gap-2.5">
-            <label className="flex items-center justify-between gap-2 font-bold text-[#f5f5f5] cursor-pointer">
-              <span>Mercado Pago</span>
-              <input
-                type="checkbox"
-                checked={formConfig.enableMercadoPago ?? true}
-                onChange={(e) =>
-                  setFormConfig({ ...formConfig, enableMercadoPago: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#d4af37] cursor-pointer"
-              />
-            </label>
-            <input
-              value={formConfig.mercadoPagoLink}
-              onChange={(e) =>
-                setFormConfig({ ...formConfig, mercadoPagoLink: e.target.value })
-              }
-              placeholder="https://link.mercadopago.cl/..."
-              className="border border-white/15 bg-[#141414] rounded-xl px-3 py-2 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-            />
-          </div>
-
-          {/* Transbank Webpay */}
-          <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-white/10 grid gap-2.5">
-            <label className="flex items-center justify-between gap-2 font-bold text-[#f5f5f5] cursor-pointer">
-              <span>Transbank (Webpay)</span>
-              <input
-                type="checkbox"
-                checked={formConfig.enableTransbank ?? false}
-                onChange={(e) =>
-                  setFormConfig({ ...formConfig, enableTransbank: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#d4af37] cursor-pointer"
-              />
-            </label>
-            <input
-              value={formConfig.transbankCommerceCode || ""}
-              onChange={(e) =>
-                setFormConfig({ ...formConfig, transbankCommerceCode: e.target.value })
-              }
-              placeholder="Código de Comercio Transbank"
-              className="border border-white/15 bg-[#141414] rounded-xl px-3 py-2 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-            />
-          </div>
-
-          {/* Khipu */}
-          <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-white/10 grid gap-2.5">
-            <label className="flex items-center justify-between gap-2 font-bold text-[#f5f5f5] cursor-pointer">
-              <span>Khipu</span>
-              <input
-                type="checkbox"
-                checked={formConfig.enableKhipu ?? false}
-                onChange={(e) =>
-                  setFormConfig({ ...formConfig, enableKhipu: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#d4af37] cursor-pointer"
-              />
-            </label>
-            <input
-              value={formConfig.khipuPaymentLink || ""}
-              onChange={(e) =>
-                setFormConfig({ ...formConfig, khipuPaymentLink: e.target.value })
-              }
-              placeholder="Enlace de cobro Khipu (opcional)"
-              className="border border-white/15 bg-[#141414] rounded-xl px-3 py-2 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-            />
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleAddService}
+            className="px-4 py-2 rounded-xl bg-[#191919] border border-[#d4af37]/50 text-[#d4af37] text-xs font-bold cursor-pointer"
+          >
+            + Añadir Servicio
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleSave()}
+            className="button button-small"
+          >
+            Guardar Servicios
+          </button>
         </div>
       </div>
 
-      <p className="text-[11px] text-[#a3a3a3] px-1">
-        La contraseña de acceso al panel administrador se gestiona de forma segura desde{" "}
-        <strong className="text-[#c9b38c]">Supabase → Authentication → Users</strong>.
-      </p>
+      <div className="grid gap-3 text-xs">
+        {list.map((srv, index) => {
+          const displayedPrice =
+            Object.prototype.hasOwnProperty.call(priceDrafts, srv.id)
+              ? priceDrafts[srv.id]
+              : srv.price === 0
+              ? ""
+              : String(srv.price);
+
+          return (
+            <div
+              key={srv.id}
+              className="p-4 rounded-2xl border border-white/10 bg-[#191919] grid md:grid-cols-[auto_1fr_auto] gap-3 items-center"
+            >
+              <div className="flex md:flex-col items-center gap-1.5">
+                <span className="w-8 h-8 rounded-xl bg-[#b91c1c] text-white font-bold grid place-items-center text-xs">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="flex md:flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => moveService(index, -1)}
+                    className="px-2 py-0.5 rounded bg-white/10 font-bold cursor-pointer"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveService(index, 1)}
+                    className="px-2 py-0.5 rounded bg-white/10 font-bold cursor-pointer"
+                  >
+                    ↓
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-5 gap-2">
+                <input
+                  value={srv.title}
+                  onChange={(e) => updateService(srv.id, { title: e.target.value })}
+                  className="border border-white/15 bg-[#0a0a0a] rounded-lg px-2.5 py-2 text-[#f5f5f5] font-bold"
+                  placeholder="Nombre del servicio"
+                />
+                <input
+                  value={srv.duration}
+                  onChange={(e) => updateService(srv.id, { duration: e.target.value })}
+                  className="border border-white/15 bg-[#0a0a0a] rounded-lg px-2.5 py-2 text-[#c9b38c]"
+                  placeholder="Duración (ej. 45 min)"
+                />
+                <input
+                  value={srv.tag}
+                  onChange={(e) => updateService(srv.id, { tag: e.target.value })}
+                  className="border border-white/15 bg-[#0a0a0a] rounded-lg px-2.5 py-2 text-[#d4af37]"
+                  placeholder="Etiqueta (ej. Más pedido)"
+                />
+                <div className="relative flex items-center">
+                  <span className="absolute left-2.5 text-[#d4af37] font-bold">$</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={displayedPrice}
+                    onChange={(e) => handlePriceChange(srv.id, e.target.value)}
+                    onBlur={() => handlePriceBlur(srv.id)}
+                    className="w-full border border-white/15 bg-[#0a0a0a] rounded-lg pl-6 pr-2.5 py-2 font-bold text-[#f5f5f5]"
+                    placeholder="0"
+                  />
+                </div>
+                <select
+                  value={srv.icon}
+                  onChange={(e) =>
+                    updateService(srv.id, { icon: e.target.value as IconName })
+                  }
+                  className="border border-white/15 bg-[#0a0a0a] rounded-lg px-2.5 py-2 text-[#f5f5f5]"
+                >
+                  {SERVICE_ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={srv.description}
+                  onChange={(e) => updateService(srv.id, { description: e.target.value })}
+                  className="border border-white/15 bg-[#0a0a0a] rounded-lg px-2.5 py-2 text-[#a3a3a3] sm:col-span-5"
+                  placeholder="Descripción breve del servicio"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => deleteService(srv.id)}
+                className="px-3 py-1.5 rounded-xl bg-[#b91c1c]/20 hover:bg-[#b91c1c] text-red-300 hover:text-white font-bold transition cursor-pointer"
+              >
+                Borrar
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
