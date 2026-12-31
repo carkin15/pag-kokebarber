@@ -3,7 +3,7 @@ import { sendBookingEmails } from "../../services/emailService";
 import { storageService } from "../../services/storageService";
 import { BookingItem, ServiceItem, SiteConfig } from "../../types/project";
 import { Icon } from "../common/Icon";
-import { COUNTRY_CODES, PhoneInput } from "../common/PhoneInput";
+import { PhoneInput } from "../common/PhoneInput";
 
 interface DateOption {
   value: string;
@@ -147,9 +147,7 @@ export function Booking({
   const maxCapacity = Math.max(1, config.maxCapacityPerSlot ?? 1);
 
   const [clientName, setClientName] = useState("");
-  const [countryCode, setCountryCode] = useState("+56");
-  const [mobilePrefix, setMobilePrefix] = useState("9");
-  const [phoneNumberBody, setPhoneNumberBody] = useState("");
+  const [phone, setPhone] = useState("+56 ");
   const [emailInput, setEmailInput] = useState("");
   const [messageInput, setMessageInput] = useState("");
 
@@ -212,10 +210,6 @@ export function Booking({
     return () => window.clearInterval(interval);
   }, [holdExpiresAt, step]);
 
-  const activeCountry = useMemo(
-    () => COUNTRY_CODES.find((c) => c.code === countryCode) || COUNTRY_CODES[0],
-    [countryCode]
-  );
 
   const upcomingDates = useMemo(() => getUpcomingBarberDates(21), []);
   const selectedDateObj = upcomingDates.find((d) => d.value === selectedDate);
@@ -247,17 +241,6 @@ export function Booking({
     return selectedServices.reduce((acc, item) => acc + (item.price ?? 0), 0);
   }, [selectedServices]);
 
-  function handleCountryCodeChange(nextCode: string) {
-    setCountryCode(nextCode);
-    const found = COUNTRY_CODES.find((c) => c.code === nextCode);
-    if (found) setMobilePrefix(found.mobilePrefix);
-    setPhoneNumberBody("");
-  }
-
-  function handlePhoneBodyChange(raw: string) {
-    const digitsOnly = raw.replace(/\D/g, "").slice(0, activeCountry.digitsCount);
-    setPhoneNumberBody(digitsOnly);
-  }
 
   function handleToggleService(serviceId: string) {
     setSelectedServiceIds((prev) =>
@@ -305,10 +288,8 @@ export function Booking({
       return;
     }
 
-    if (phoneNumberBody.length !== activeCountry.digitsCount) {
-      setFormMessage(
-        `Completa los ${activeCountry.digitsCount} dígitos de tu WhatsApp después de ${activeCountry.code} ${mobilePrefix}.`
-      );
+    if (phone.replace(/\D/g, "").length < 8) {
+      setFormMessage("Ingresa un número de WhatsApp o teléfono válido.");
       return;
     }
 
@@ -337,7 +318,7 @@ export function Booking({
     setHoldExpiresAt(new Date(hold.expiresAt).getTime());
 
     const code = `KB-${Math.floor(1000 + Math.random() * 9000)}`;
-    const formattedPhone = `${countryCode} ${mobilePrefix} ${phoneNumberBody}`.trim();
+    const formattedPhone = phone.trim();
 
     const draft: BookingItem = {
       id: code,
@@ -423,7 +404,7 @@ export function Booking({
     setStep("form");
     setDraftBooking(null);
     setClientName("");
-    setPhoneNumberBody("");
+    setPhone("+56 ");
     setEmailInput("");
     setMessageInput("");
     setSelectedDate("");
@@ -544,14 +525,7 @@ export function Booking({
                 />
               </label>
 
-              <PhoneInput
-                countryCode={countryCode}
-                mobilePrefix={mobilePrefix}
-                phoneNumberBody={phoneNumberBody}
-                onCountryChange={handleCountryCodeChange}
-                onPrefixChange={setMobilePrefix}
-                onBodyChange={setPhoneNumberBody}
-                />
+              <PhoneInput value={phone} onChange={setPhone} />
 
               <label className="full">
                 Correo electrónico
