@@ -3,6 +3,7 @@ import { sendBookingEmails } from "../../services/emailService";
 import { storageService } from "../../services/storageService";
 import { BookingItem, ServiceItem, SiteConfig } from "../../types/project";
 import { Icon } from "../common/Icon";
+import { COUNTRY_CODES, PhoneInput } from "../common/PhoneInput";
 
 interface DateOption {
   value: string;
@@ -10,14 +11,6 @@ interface DateOption {
   fullLabel: string;
   dayOfWeek: number;
 }
-
-const COUNTRY_CODES = [
-  { code: "+56", label: "🇨🇱 +56 (Chile)", mobilePrefix: "9", digitsCount: 8 },
-  { code: "+58", label: "🇻🇪 +58 (Venezuela)", mobilePrefix: "4", digitsCount: 9 },
-  { code: "+54", label: "🇦🇷 +54 (Argentina)", mobilePrefix: "9", digitsCount: 9 },
-  { code: "+51", label: "🇵🇪 +51 (Perú)", mobilePrefix: "9", digitsCount: 8 },
-  { code: "+57", label: "🇨🇴 +57 (Colombia)", mobilePrefix: "3", digitsCount: 9 },
-];
 
 const TYPO_DOMAIN_SUGGESTIONS: Record<string, string> = {
   "gmial.com": "gmail.com",
@@ -551,44 +544,14 @@ export function Booking({
                 />
               </label>
 
-              {/* TELÉFONO DIVIDIDO EN 3 PARTES */}
-              <div className="full grid gap-1.5">
-                <span className="text-[11px] uppercase tracking-wider font-bold text-[#c9b38c]">
-                  WhatsApp o teléfono
-                </span>
-                <div className="grid grid-cols-[125px_68px_1fr] gap-2">
-                  <select
-                    aria-label="Código de país"
-                    value={countryCode}
-                    onChange={(e) => handleCountryCodeChange(e.target.value)}
-                  >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    aria-label="Prefijo móvil"
-                    value={mobilePrefix}
-                    onChange={(e) =>
-                      setMobilePrefix(e.target.value.replace(/\D/g, "").slice(0, 2))
-                    }
-                    className="text-center font-bold"
-                    placeholder="9"
-                  />
-
-                  <input
-                    aria-label="Número de teléfono"
-                    required
-                    inputMode="numeric"
-                    value={phoneNumberBody}
-                    onChange={(e) => handlePhoneBodyChange(e.target.value)}
-                    placeholder={`Ej. 12345678 (${activeCountry.digitsCount} dígitos)`}
-                  />
-                </div>
-              </div>
+              <PhoneInput
+                countryCode={countryCode}
+                mobilePrefix={mobilePrefix}
+                phoneNumberBody={phoneNumberBody}
+                onCountryChange={handleCountryCodeChange}
+                onPrefixChange={setMobilePrefix}
+                onBodyChange={setPhoneNumberBody}
+                />
 
               <label className="full">
                 Correo electrónico
