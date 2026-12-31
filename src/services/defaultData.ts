@@ -47,8 +47,6 @@ export const DEFAULT_CONFIG: SiteConfig = {
   enableMercadoPago: true,
   enableTransbank: false,
   transbankCommerceCode: "",
-  enableKhipu: false,
-  khipuPaymentLink: "",
   adminPassword: "",
 };
 

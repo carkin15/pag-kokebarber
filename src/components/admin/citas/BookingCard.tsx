@@ -10,6 +10,13 @@ interface BookingCardProps {
   onRequestDelete: (booking: BookingItem) => void;
 }
 
+const PAYMENT_LABELS: Record<BookingItem["paymentMethod"], string> = {
+  local: "Efectivo",
+  transferencia: "Transferencia",
+  mercadopago: "Mercado Pago",
+  transbank: "Tarjeta",
+};
+
 export function BookingCard({
   booking: b,
   onMarkPaid,
@@ -19,6 +26,8 @@ export function BookingCard({
   onOpenReceipt,
   onRequestDelete,
 }: BookingCardProps) {
+  const paymentLabel = PAYMENT_LABELS[b.paymentMethod] || b.paymentMethod;
+
   return (
     <div className="p-5 rounded-2xl bg-[#141414] border border-white/10 grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
@@ -75,7 +84,7 @@ export function BookingCard({
         <div>
           <span className="text-[#a3a3a3] block">Servicios y Pago</span>
           <strong className="text-sm text-[#f5f5f5]">
-            ${(b.totalPrice ?? 0).toLocaleString("es-CL")} CLP ({b.paymentMethod})
+            ${(b.totalPrice ?? 0).toLocaleString("es-CL")} CLP • {paymentLabel}
           </strong>
           {b.selectedServices && b.selectedServices.length > 0 && (
             <p className="text-[#a3a3a3] mt-0.5">

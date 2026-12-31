@@ -1,12 +1,7 @@
 ﻿import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { sendBookingEmails } from "../../services/emailService";
 import { storageService } from "../../services/storageService";
-import {
-  BookingItem,
-  OnlinePaymentProvider,
-  ServiceItem,
-  SiteConfig,
-} from "../../types/project";
+import { BookingItem, ServiceItem, SiteConfig } from "../../types/project";
 import { Icon } from "../common/Icon";
 
 interface DateOption {
@@ -41,11 +36,16 @@ function isValidPersonName(value: string): boolean {
   return /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/.test(trimmed);
 }
 
-async function verifyEmailExists(email: string): Promise<{ valid: boolean; error?: string }> {
+async function verifyEmailExists(
+  email: string
+): Promise<{ valid: boolean; error?: string }> {
   const trimmed = email.trim().toLowerCase();
   const basicRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   if (!basicRegex.test(trimmed)) {
-    return { valid: false, error: "Ingresa un correo electrónico válido (ej. nombre@correo.cl)." };
+    return {
+      valid: false,
+      error: "Ingresa un correo electrónico válido (ej. nombre@correo.cl).",
+    };
   }
 
   const [, domain] = trimmed.split("@");
@@ -88,7 +88,6 @@ function getUpcomingBarberDates(daysAhead = 21): DateOption[] {
     candidate.setDate(today.getDate() + i);
     const dow = candidate.getDay();
 
-    // Martes a Sábado (2, 3, 4, 5, 6)
     if (dow >= 2 && dow <= 6) {
       const yyyy = candidate.getFullYear();
       const mm = String(candidate.getMonth() + 1).padStart(2, "0");
@@ -177,10 +176,8 @@ export function Booking({
   const [step, setStep] = useState<"form" | "payment" | "done">("form");
   const [draftBooking, setDraftBooking] = useState<BookingItem | null>(null);
   const [paymentCategory, setPaymentCategory] = useState<
-    "local" | "transferencia" | "online"
+    "local" | "transferencia" | "mercadopago"
   >("local");
-  const [onlineProvider, setOnlineProvider] =
-    useState<OnlinePaymentProvider>("mercadopago");
   const [payerName, setPayerName] = useState("");
   const [receiptPreview, setReceiptPreview] = useState<string | undefined>(undefined);
   const [formMessage, setFormMessage] = useState("");
@@ -254,9 +251,8 @@ export function Booking({
   }, [services, selectedServiceIds]);
 
   const totalCLP = useMemo(() => {
-    const sum = selectedServices.reduce((acc, item) => acc + (item.price ?? 0), 0);
-    return sum > 0 ? sum : config.basePriceCLP;
-  }, [selectedServices, config.basePriceCLP]);
+    return selectedServices.reduce((acc, item) => acc + (item.price ?? 0), 0);
+  }, [selectedServices]);
 
   function handleCountryCodeChange(nextCode: string) {
     setCountryCode(nextCode);
@@ -288,15 +284,6 @@ export function Booking({
     setSelectedTime(firstAvailableSlot || "");
     setDateDropdownOpen(false);
     setFormMessage("");
-  }
-
-  function handleSelectOnlineProvider(provider: OnlinePaymentProvider) {
-    setOnlineProvider(provider);
-    if (provider === "mercadopago" && config.mercadoPagoLink?.trim()) {
-      window.open(config.mercadoPagoLink.trim(), "_blank", "noopener,noreferrer");
-    } else if (provider === "khipu" && config.khipuPaymentLink?.trim()) {
-      window.open(config.khipuPaymentLink.trim(), "_blank", "noopener,noreferrer");
-    }
   }
 
   function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -398,34 +385,42 @@ export function Booking({
     setLoading(true);
     setFormMessage("");
 
-    const chosenMethod: BookingItem["paymentMethod"] =
-      paymentCategory === "local"
-        ? "local"
-        : paymentCategory === "transferencia"
-        ? "transferencia"
-        : onlineProvider;
-
+    // Todos los pagos entran como "pendiente" hasta verificación real
+    // (barbero para efectivo/transferencia, webhook API para Mercado Pago).
     const finalBooking: BookingItem = {
       ...draftBooking,
-      paymentMethod: chosenMethod,
+      paymentMethod: paymentCategory,
       transferSenderName:
         paymentCategory === "transferencia" ? payerName.trim() : undefined,
-      paymentStatus: paymentCategory === "online" ? "pagado" : "pendiente",
-      status: paymentCategory === "online" ? "confirmada" : "pendiente",
+      paymentStatus: "pendiente",
+      status: "pendiente",
       ...(receiptPreview ? { receiptImage: receiptPreview } : {}),
     };
 
     onNewBooking(finalBooking);
     const emailRes = await sendBookingEmails(finalBooking, config);
 
+    // Temporal mientras se conecta la API de Mercado Pago (Checkout Pro)
+    if (paymentCategory === "mercadopago" && config.mercadoPagoLink?.trim()) {
+      window.open(config.mercadoPagoLink.trim(), "_blank", "noopener,noreferrer");
+    }
+
     setHoldExpiresAt(null);
     setDraftBooking(finalBooking);
     setLoading(false);
     setStep("done");
+
+    const pendingNote =
+      paymentCategory === "local"
+        ? "Tu hora quedó pendiente hasta que pagues en efectivo y el barbero la confirme."
+        : paymentCategory === "transferencia"
+        ? "Tu hora quedó pendiente mientras verificamos tu transferencia."
+        : "Tu hora quedó pendiente hasta que se confirme el pago en Mercado Pago.";
+
     setFormMessage(
       emailRes.ok
-        ? `¡Listo! Enviamos el detalle de tu reserva ${finalBooking.id} a ${finalBooking.email}.`
-        : `¡Hora reservada con éxito! Tu código es ${finalBooking.id}.`
+        ? `¡Listo! ${pendingNote} Enviamos el código ${finalBooking.id} a ${finalBooking.email}.`
+        : `${pendingNote} Tu código es ${finalBooking.id}.`
     );
   }
 
@@ -451,8 +446,9 @@ export function Booking({
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }, [remainingSeconds]);
 
-  // Evitar variable sin usar bookings
   void bookings;
+
+  const mpEnabled = config.enableMercadoPago ?? true;
 
   return (
     <section className="booking section" id="reservas">
@@ -462,8 +458,8 @@ export function Booking({
           Reserva tu hora en <em>{config.brandName}</em>
         </h2>
         <p>
-          Selecciona tu servicio, el día y la hora que más te acomode. Retenemos tu bloque por 5
-          minutos mientras confirmas.
+          Selecciona tu servicio, el día y la hora que más te acomode. Retenemos tu bloque
+          por 5 minutos mientras confirmas.
         </p>
 
         <div className="booking-facts">
@@ -796,7 +792,7 @@ export function Booking({
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-3 gap-2.5">
+            <div className={`grid gap-2.5 ${mpEnabled ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
               <button
                 type="button"
                 onClick={() => setPaymentCategory("local")}
@@ -806,9 +802,9 @@ export function Booking({
                     : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
                 }`}
               >
-                💈 Pago en el local
+                💵 Efectivo
                 <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
-                  Pagas al terminar tu corte
+                  Pagas en el local al terminar
                 </span>
               </button>
 
@@ -827,21 +823,34 @@ export function Booking({
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setPaymentCategory("online")}
-                className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition text-left ${
-                  paymentCategory === "online"
-                    ? "bg-[#b91c1c]/20 border-[#d4af37] text-[#f5f5f5]"
-                    : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
-                }`}
-              >
-                💳 Pago Online
-                <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
-                  Mercado Pago / Tarjetas
-                </span>
-              </button>
+              {mpEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentCategory("mercadopago")}
+                  className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition text-left ${
+                    paymentCategory === "mercadopago"
+                      ? "bg-[#b91c1c]/20 border-[#d4af37] text-[#f5f5f5]"
+                      : "bg-[#0a0a0a] border-white/10 text-[#a3a3a3]"
+                  }`}
+                >
+                  💳 Mercado Pago
+                  <span className="block font-normal text-[11px] mt-1 text-[#a3a3a3]">
+                    Tarjeta débito o crédito
+                  </span>
+                </button>
+              )}
             </div>
+
+            {paymentCategory === "local" && (
+              <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 text-xs text-[#a3a3a3]">
+                Tu reserva quedará en estado{" "}
+                <strong className="text-[#d4af37]">pendiente</strong> hasta que pagues{" "}
+                <strong className="text-[#f5f5f5]">
+                  ${totalCLP.toLocaleString("es-CL")} CLP
+                </strong>{" "}
+                en efectivo en el local y el barbero la confirme.
+              </div>
+            )}
 
             {paymentCategory === "transferencia" && (
               <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 grid gap-3 text-xs">
@@ -877,47 +886,14 @@ export function Booking({
               </div>
             )}
 
-            {paymentCategory === "online" && (
-              <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 grid gap-3 text-xs">
-                <strong className="text-[#d4af37]">Selecciona tu pasarela de pago:</strong>
-                <div className="grid sm:grid-cols-2 gap-2.5">
-                  {(config.enableMercadoPago ?? true) && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOnlineProvider("mercadopago")}
-                      className={`p-3 rounded-xl border text-left cursor-pointer ${
-                        onlineProvider === "mercadopago"
-                          ? "bg-[#b91c1c]/20 border-[#d4af37]"
-                          : "bg-[#141414] border-white/10"
-                      }`}
-                    >
-                      <span className="font-bold text-[#f5f5f5] block">
-                        Mercado Pago / Tarjetas
-                      </span>
-                      <span className="text-[11px] text-[#a3a3a3]">
-                        Clic para abrir enlace de pago
-                      </span>
-                    </button>
-                  )}
-                  {config.enableKhipu && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOnlineProvider("khipu")}
-                      className={`p-3 rounded-xl border text-left cursor-pointer ${
-                        onlineProvider === "khipu"
-                          ? "bg-[#b91c1c]/20 border-[#d4af37]"
-                          : "bg-[#141414] border-white/10"
-                      }`}
-                    >
-                      <span className="font-bold text-[#f5f5f5] block">
-                        Khipu (Transferencia rápida)
-                      </span>
-                      <span className="text-[11px] text-[#a3a3a3]">
-                        Clic para elegir tu banco
-                      </span>
-                    </button>
-                  )}
-                </div>
+            {paymentCategory === "mercadopago" && (
+              <div className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 text-xs text-[#a3a3a3]">
+                Al confirmar tu reserva te redirigiremos a{" "}
+                <strong className="text-[#d4af37]">Mercado Pago</strong> para pagar{" "}
+                <strong className="text-[#f5f5f5]">
+                  ${totalCLP.toLocaleString("es-CL")} CLP
+                </strong>
+                . La reserva quedará pendiente hasta que se confirme el pago.
               </div>
             )}
 
@@ -944,18 +920,31 @@ export function Booking({
             <p className="text-sm text-[#a3a3a3]">{formMessage}</p>
             <div className="p-3.5 rounded-xl bg-[#141414] text-xs text-left grid gap-1.5 border border-white/10">
               <span>
-                <strong className="text-[#d4af37]">Fecha y hora:</strong> {draftBooking.date} —{" "}
-                {draftBooking.time}
+                <strong className="text-[#d4af37]">Fecha y hora:</strong>{" "}
+                {draftBooking.date} — {draftBooking.time}
               </span>
               <span>
                 <strong className="text-[#d4af37]">Total:</strong> $
                 {(draftBooking.totalPrice ?? totalCLP).toLocaleString("es-CL")} CLP
               </span>
               <span>
-                <strong className="text-[#d4af37]">Dirección:</strong> {config.addressText}
+                <strong className="text-[#d4af37]">Medio de pago:</strong>{" "}
+                {draftBooking.paymentMethod === "local"
+                  ? "Efectivo (en el local)"
+                  : draftBooking.paymentMethod === "transferencia"
+                  ? "Transferencia bancaria"
+                  : "Mercado Pago"}
+              </span>
+              <span>
+                <strong className="text-[#d4af37]">Dirección:</strong>{" "}
+                {config.addressText}
               </span>
             </div>
-            <button type="button" onClick={resetAll} className="button button-small mx-auto">
+            <button
+              type="button"
+              onClick={resetAll}
+              className="button button-small mx-auto"
+            >
               Agendar otra hora
             </button>
           </div>

@@ -22,7 +22,7 @@
   | "whatsapp"
   | "x";
 
-export type OnlinePaymentProvider = "mercadopago" | "transbank" | "khipu";
+export type OnlinePaymentProvider = "mercadopago" | "transbank";
 
 export interface GalleryItem {
   id: string;
@@ -77,7 +77,7 @@ export interface BookingItem {
   totalPrice?: number;
   depositAmount?: number;
   transferSenderName?: string;
-  paymentMethod: "transferencia" | "mercadopago" | "transbank" | "khipu" | "local";
+  paymentMethod: "transferencia" | "mercadopago" | "transbank" | "local";
   paymentStatus: "pendiente" | "pagado" | "reembolsado";
   status: "pendiente" | "confirmada" | "completada" | "cancelada";
   refundedAt?: string;
@@ -121,8 +121,6 @@ export interface SiteConfig {
   enableMercadoPago?: boolean;
   enableTransbank?: boolean;
   transbankCommerceCode?: string;
-  enableKhipu?: boolean;
-  khipuPaymentLink?: string;
   adminPassword: string;
 }
 

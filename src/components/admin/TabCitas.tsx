@@ -1,10 +1,19 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { BookingItem } from "../../types/project";
 import { BookingCard } from "./citas/BookingCard";
 import { ReceiptModal } from "./citas/ReceiptModal";
 import { RefundModal } from "./citas/RefundModal";
 
 type BookingFilter = "todas" | "pendiente" | "confirmada" | "cancelada" | "reembolsado";
+type PaymentFilter = "todos" | "local" | "transferencia" | "mercadopago";
+
+interface PaymentSummary {
+  key: Exclude<PaymentFilter, "todos">;
+  label: string;
+  count: number;
+  paidTotal: number;
+  pendingTotal: number;
+}
 
 export function TabCitas({
   bookings,
@@ -14,9 +23,14 @@ export function TabCitas({
   onUpdateBookings: (updated: BookingItem[]) => void;
 }) {
   const [filter, setFilter] = useState<BookingFilter>("todas");
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("todos");
   const [receiptModal, setReceiptModal] = useState<string | null>(null);
-  const [pendingDeleteBooking, setPendingDeleteBooking] = useState<BookingItem | null>(null);
-  const [pendingRefundBooking, setPendingRefundBooking] = useState<BookingItem | null>(null);
+  const [pendingDeleteBooking, setPendingDeleteBooking] = useState<BookingItem | null>(
+    null
+  );
+  const [pendingRefundBooking, setPendingRefundBooking] = useState<BookingItem | null>(
+    null
+  );
   const [refundNote, setRefundNote] = useState("");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -36,10 +50,56 @@ export function TabCitas({
     }, 3200);
   }
 
+  const paymentSummaries = useMemo<PaymentSummary[]>(() => {
+    const groups: PaymentSummary[] = [
+      { key: "local", label: "Efectivo", count: 0, paidTotal: 0, pendingTotal: 0 },
+      {
+        key: "transferencia",
+        label: "Transferencia",
+        count: 0,
+        paidTotal: 0,
+        pendingTotal: 0,
+      },
+      {
+        key: "mercadopago",
+        label: "Mercado Pago",
+        count: 0,
+        paidTotal: 0,
+        pendingTotal: 0,
+      },
+    ];
+
+    for (const b of bookings) {
+      const targetKey = b.paymentMethod === "transbank" ? "mercadopago" : b.paymentMethod;
+      const g = groups.find((item) => item.key === targetKey);
+      if (!g) continue;
+      g.count += 1;
+      if (b.status === "cancelada" || b.paymentStatus === "reembolsado") continue;
+      const amount = b.totalPrice ?? 0;
+      if (b.paymentStatus === "pagado") {
+        g.paidTotal += amount;
+      } else {
+        g.pendingTotal += amount;
+      }
+    }
+
+    return groups;
+  }, [bookings]);
+
   const filtered = bookings.filter((b) => {
-    if (filter === "todas") return true;
-    if (filter === "reembolsado") return b.paymentStatus === "reembolsado";
-    return b.status === filter;
+    const matchesStatus =
+      filter === "todas"
+        ? true
+        : filter === "reembolsado"
+        ? b.paymentStatus === "reembolsado"
+        : b.status === filter;
+
+    const normalizedMethod =
+      b.paymentMethod === "transbank" ? "mercadopago" : b.paymentMethod;
+    const matchesPayment =
+      paymentFilter === "todos" ? true : normalizedMethod === paymentFilter;
+
+    return matchesStatus && matchesPayment;
   });
 
   function updateBooking(id: string, patch: Partial<BookingItem>) {
@@ -62,7 +122,8 @@ export function TabCitas({
       paymentStatus: "reembolsado",
       status: "cancelada",
       refundedAt: new Date().toLocaleString("es-CL"),
-      refundNote: refundNote.trim() || "Devolución registrada manualmente desde el panel.",
+      refundNote:
+        refundNote.trim() || "Devolución registrada manualmente desde el panel.",
     });
     setPendingRefundBooking(null);
     setRefundNote("");
@@ -85,7 +146,7 @@ export function TabCitas({
         <div>
           <h2 className="text-2xl text-[#f5f5f5]">Gestión de Reservas</h2>
           <p className="text-xs text-[#a3a3a3]">
-            Confirma horas agendadas, gestiona cancelaciones y registra pagos o devoluciones.
+            Confirma horas agendadas, gestiona cancelaciones y revisa pagos por medio.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -107,6 +168,58 @@ export function TabCitas({
           )}
         </div>
       </div>
+
+      {/* RESUMEN Y FILTRO SEPARADO POR MEDIO DE PAGO */}
+      <div className="grid sm:grid-cols-3 gap-3">
+        {paymentSummaries.map((g) => {
+          const active = paymentFilter === g.key;
+          return (
+            <button
+              key={g.key}
+              type="button"
+              onClick={() => setPaymentFilter(active ? "todos" : g.key)}
+              className={`p-4 rounded-2xl border text-left transition cursor-pointer grid gap-1.5 ${
+                active
+                  ? "bg-[#191919] border-[#d4af37] ring-1 ring-[#d4af37]/40"
+                  : "bg-[#141414] border-white/10 hover:border-white/25"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-sm text-[#f5f5f5]">{g.label}</strong>
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[11px] font-bold text-[#d4af37]">
+                  {g.count}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-emerald-300">
+                  Pagado: ${g.paidTotal.toLocaleString("es-CL")}
+                </span>
+                <span className="text-amber-300">
+                  Pendiente: ${g.pendingTotal.toLocaleString("es-CL")}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {paymentFilter !== "todos" && (
+        <div className="flex items-center justify-between text-xs text-[#a3a3a3] px-1">
+          <span>
+            Mostrando solo pagos por{" "}
+            <strong className="text-[#d4af37]">
+              {paymentSummaries.find((s) => s.key === paymentFilter)?.label}
+            </strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPaymentFilter("todos")}
+            className="text-white underline cursor-pointer"
+          >
+            Ver todos los medios
+          </button>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <div className="p-10 rounded-2xl bg-[#141414] border border-white/10 text-sm text-[#a3a3a3] text-center">
@@ -164,8 +277,8 @@ export function TabCitas({
               ¿Eliminar reserva {pendingDeleteBooking.id}?
             </h3>
             <p className="text-xs text-[#a3a3a3]">
-              Se eliminará la reserva de <strong>{pendingDeleteBooking.clientName}</strong> y
-              quedará libre el horario.
+              Se eliminará la reserva de <strong>{pendingDeleteBooking.clientName}</strong>{" "}
+              y quedará libre el horario.
             </p>
             <div className="flex items-center justify-end gap-2 pt-1">
               <button

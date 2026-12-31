@@ -159,7 +159,7 @@ export function SubTabReservas({
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-3">
+        <div className="grid md:grid-cols-2 gap-3">
           {/* Mercado Pago */}
           <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-white/10 grid gap-2.5">
             <label className="flex items-center justify-between gap-2 font-bold text-[#f5f5f5] cursor-pointer">
@@ -202,29 +202,6 @@ export function SubTabReservas({
                 setFormConfig({ ...formConfig, transbankCommerceCode: e.target.value })
               }
               placeholder="Código de Comercio Transbank"
-              className="border border-white/15 bg-[#141414] rounded-xl px-3 py-2 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
-            />
-          </div>
-
-          {/* Khipu */}
-          <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-white/10 grid gap-2.5">
-            <label className="flex items-center justify-between gap-2 font-bold text-[#f5f5f5] cursor-pointer">
-              <span>Khipu</span>
-              <input
-                type="checkbox"
-                checked={formConfig.enableKhipu ?? false}
-                onChange={(e) =>
-                  setFormConfig({ ...formConfig, enableKhipu: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#d4af37] cursor-pointer"
-              />
-            </label>
-            <input
-              value={formConfig.khipuPaymentLink || ""}
-              onChange={(e) =>
-                setFormConfig({ ...formConfig, khipuPaymentLink: e.target.value })
-              }
-              placeholder="Enlace de cobro Khipu (opcional)"
               className="border border-white/15 bg-[#141414] rounded-xl px-3 py-2 text-[#f5f5f5] placeholder:text-[#737373] font-normal"
             />
           </div>
