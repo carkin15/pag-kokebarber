@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { GalleryItem, ServiceItem, SiteConfig } from "../../types/project";
 import { SubTabInicio } from "./tab_editor/SubTabInicio";
 import { SubTabLogo } from "./tab_editor/SubTabLogo";
@@ -37,6 +37,10 @@ export function TabEditor({
 }) {
   const [subTab, setSubTab] = useState<EditorSubTab>("inicio");
   const [formConfig, setFormConfig] = useState<SiteConfig>(config);
+
+  useEffect(() => {
+    setFormConfig(config);
+  }, [config]);
 
   const [savedToast, setSavedToast] = useState("");
   const [errorAlert, setErrorAlert] = useState("");

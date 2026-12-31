@@ -1,6 +1,8 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { BookingItem } from "../../types/project";
 
+type BookingFilter = "todas" | "pendiente" | "confirmada" | "cancelada" | "reembolsado";
+
 export function TabCitas({
   bookings,
   onUpdateBookings,
@@ -8,10 +10,12 @@ export function TabCitas({
   bookings: BookingItem[];
   onUpdateBookings: (updated: BookingItem[]) => void;
 }) {
-  const [filter, setFilter] = useState<"todas" | "pendiente" | "confirmada">("todas");
+  const [filter, setFilter] = useState<BookingFilter>("todas");
   const [receiptModal, setReceiptModal] = useState<string | null>(null);
   const [pendingDeleteBooking, setPendingDeleteBooking] = useState<BookingItem | null>(null);
-  const [deletedToast, setDeletedToast] = useState<string | null>(null);
+  const [pendingRefundBooking, setPendingRefundBooking] = useState<BookingItem | null>(null);
+  const [refundNote, setRefundNote] = useState("");
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -20,16 +24,20 @@ export function TabCitas({
     };
   }, []);
 
-  function showDeletedNotice(code: string) {
+  function showToast(msg: string) {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    setDeletedToast(`Reserva ${code} eliminada.`);
+    setToastMsg(msg);
     toastTimerRef.current = window.setTimeout(() => {
-      setDeletedToast(null);
+      setToastMsg(null);
       toastTimerRef.current = null;
-    }, 3000);
+    }, 3200);
   }
 
-  const filtered = bookings.filter((b) => (filter === "todas" ? true : b.status === filter));
+  const filtered = bookings.filter((b) => {
+    if (filter === "todas") return true;
+    if (filter === "reembolsado") return b.paymentStatus === "reembolsado";
+    return b.status === filter;
+  });
 
   function updateBooking(id: string, patch: Partial<BookingItem>) {
     const updated = bookings.map((b) => (b.id === id ? { ...b, ...patch } : b));
@@ -41,18 +49,32 @@ export function TabCitas({
     const targetId = pendingDeleteBooking.id;
     setPendingDeleteBooking(null);
     onUpdateBookings(bookings.filter((b) => b.id !== targetId));
-    showDeletedNotice(targetId);
+    showToast(`Reserva ${targetId} eliminada.`);
+  }
+
+  function handleConfirmRefund() {
+    if (!pendingRefundBooking) return;
+    const targetId = pendingRefundBooking.id;
+    updateBooking(targetId, {
+      paymentStatus: "reembolsado",
+      status: "cancelada",
+      refundedAt: new Date().toLocaleString("es-CL"),
+      refundNote: refundNote.trim() || "Devolución registrada manualmente desde el panel.",
+    });
+    setPendingRefundBooking(null);
+    setRefundNote("");
+    showToast(`Devolución registrada para ${targetId}.`);
   }
 
   return (
     <div className="grid gap-5 relative">
-      {deletedToast && (
+      {toastMsg && (
         <div
           role="status"
           className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-[#191919] text-white text-xs font-bold shadow-2xl border border-[#d4af37]"
         >
           <span className="text-[#d4af37]">✓</span>
-          <span>{deletedToast}</span>
+          <span>{toastMsg}</span>
         </div>
       )}
 
@@ -60,24 +82,26 @@ export function TabCitas({
         <div>
           <h2 className="text-2xl text-[#f5f5f5]">Gestión de Reservas</h2>
           <p className="text-xs text-[#a3a3a3]">
-            Confirma horas agendadas, revisa servicios solicitados y marca pagos realizados.
+            Confirma horas agendadas, gestiona cancelaciones y registra pagos o devoluciones.
           </p>
         </div>
-        <div className="flex gap-2">
-          {(["todas", "pendiente", "confirmada"] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold capitalize cursor-pointer border ${
-                filter === tab
-                  ? "bg-[#b91c1c] text-white border-[#d4af37]/50"
-                  : "bg-[#141414] border-white/10 text-[#a3a3a3]"
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          {(["todas", "pendiente", "confirmada", "cancelada", "reembolsado"] as const).map(
+            (tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold capitalize cursor-pointer border ${
+                  filter === tab
+                    ? "bg-[#b91c1c] text-white border-[#d4af37]/50"
+                    : "bg-[#141414] border-white/10 text-[#a3a3a3]"
+                }`}
+              >
+                {tab}
+              </button>
+            )
+          )}
         </div>
       </div>
 
@@ -100,20 +124,28 @@ export function TabCitas({
                   <span className="text-xs text-[#a3a3a3]">• {b.createdAt}</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold ${
                       b.paymentStatus === "pagado"
                         ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
+                        : b.paymentStatus === "reembolsado"
+                        ? "bg-purple-950 text-purple-200 border border-purple-400/40"
                         : "bg-amber-950 text-amber-300 border border-amber-500/40"
                     }`}
                   >
-                    {b.paymentStatus === "pagado" ? "✓ Pagado" : "⏳ Pago pendiente"}
+                    {b.paymentStatus === "pagado"
+                      ? "✓ Pagado"
+                      : b.paymentStatus === "reembolsado"
+                      ? "↩ Reembolsado"
+                      : "⏳ Pago pendiente"}
                   </span>
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold capitalize ${
                       b.status === "confirmada"
                         ? "bg-sky-950 text-sky-300 border border-sky-500/40"
+                        : b.status === "cancelada"
+                        ? "bg-red-950 text-red-300 border border-red-500/40"
                         : "bg-white/10 text-[#a3a3a3]"
                     }`}
                   >
@@ -150,26 +182,62 @@ export function TabCitas({
                       Nota: {b.message}
                     </p>
                   )}
+                  {b.paymentStatus === "reembolsado" && (
+                    <p className="mt-1 p-2 rounded-lg bg-purple-950/50 border border-purple-400/30 text-purple-200">
+                      Devolución ({b.refundedAt || "registrada"}):{" "}
+                      {b.refundNote || "Sin detalle adicional."}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
-                {b.paymentStatus === "pendiente" && (
+                {b.paymentStatus === "pendiente" && b.status !== "cancelada" && (
                   <button
                     type="button"
-                    onClick={() => updateBooking(b.id, { paymentStatus: "pagado" })}
+                    onClick={() => {
+                      updateBooking(b.id, { paymentStatus: "pagado" });
+                      showToast(`Pago confirmado para ${b.id}.`);
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
                   >
                     Marcar como Pagado
                   </button>
                 )}
-                {b.status !== "confirmada" && (
+                {b.status !== "confirmada" && b.status !== "cancelada" && (
                   <button
                     type="button"
-                    onClick={() => updateBooking(b.id, { status: "confirmada" })}
+                    onClick={() => {
+                      updateBooking(b.id, { status: "confirmada" });
+                      showToast(`Hora ${b.id} confirmada.`);
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-[#d4af37] text-[#0a0a0a] text-xs font-bold cursor-pointer"
                   >
                     Confirmar Hora
+                  </button>
+                )}
+                {b.paymentStatus === "pagado" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingRefundBooking(b);
+                      setRefundNote("");
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-purple-800 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Registrar Devolución
+                  </button>
+                )}
+                {b.status !== "cancelada" && b.paymentStatus !== "pagado" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateBooking(b.id, { status: "cancelada" });
+                      showToast(`Reserva ${b.id} cancelada.`);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 text-xs font-bold cursor-pointer"
+                  >
+                    Cancelar Hora
                   </button>
                 )}
                 {b.receiptImage && (
@@ -191,6 +259,53 @@ export function TabCitas({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {pendingRefundBooking && (
+        <div
+          onClick={() => setPendingRefundBooking(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#141414] border border-purple-400/50 shadow-2xl p-6 grid gap-4 text-[#f5f5f5]"
+          >
+            <h3 className="text-xl font-bold">
+              Registrar devolución {pendingRefundBooking.id}
+            </h3>
+            <p className="text-xs text-[#a3a3a3]">
+              Se marcará la reserva de <strong>{pendingRefundBooking.clientName}</strong>{" "}
+              (${(pendingRefundBooking.totalPrice ?? 0).toLocaleString("es-CL")} CLP) como{" "}
+              <strong>reembolsada</strong> y el bloque quedará libre.
+            </p>
+            <label className="grid gap-1 text-xs font-bold text-[#c9b38c]">
+              Detalle o comprobante de devolución (opcional)
+              <textarea
+                rows={3}
+                value={refundNote}
+                onChange={(e) => setRefundNote(e.target.value)}
+                placeholder="Ej. Transferencia devuelta al titular / Operación MP #12345"
+                className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] font-normal"
+              />
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingRefundBooking(null)}
+                className="px-4 py-2 rounded-xl bg-white/10 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRefund}
+                className="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold cursor-pointer"
+              >
+                Confirmar Devolución
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

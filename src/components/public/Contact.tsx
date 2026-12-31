@@ -5,6 +5,7 @@ import { Icon } from "../common/Icon";
 
 export function Contact({ config }: { config: SiteConfig }) {
   const [contactSent, setContactSent] = useState(false);
+  const [contactOk, setContactOk] = useState(false);
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -27,12 +28,16 @@ export function Contact({ config }: { config: SiteConfig }) {
 
     setSending(false);
     setContactSent(true);
-    setStatusMsg(
-      res.ok
-        ? `¡Gracias, ${name}! Tu mensaje fue enviado a ${config.brandName}.`
-        : `¡Gracias, ${name}! Tu consulta quedó registrada. También puedes escribirnos por WhatsApp.`
-    );
-    formEl.reset();
+    setContactOk(res.ok);
+
+    if (res.ok) {
+      setStatusMsg(`¡Gracias, ${name}! Tu mensaje fue enviado a ${config.brandName}.`);
+      formEl.reset();
+    } else {
+      setStatusMsg(
+        "No pudimos enviar tu mensaje por correo en este momento. Escríbenos directo por WhatsApp para responderte más rápido."
+      );
+    }
   }
 
   return (
@@ -167,7 +172,11 @@ export function Contact({ config }: { config: SiteConfig }) {
           <button className="button" type="submit" disabled={sending}>
             {sending ? "Enviando mensaje..." : "Enviar mensaje"} <Icon name="arrow" size={19} />
           </button>
-          {contactSent && <div className="form-message success">{statusMsg}</div>}
+          {contactSent && (
+            <div className={`form-message ${contactOk ? "success" : "error"}`}>
+              {statusMsg}
+            </div>
+          )}
         </form>
       </div>
     </section>

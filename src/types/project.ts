@@ -78,8 +78,10 @@ export interface BookingItem {
   depositAmount?: number;
   transferSenderName?: string;
   paymentMethod: "transferencia" | "mercadopago" | "transbank" | "khipu" | "local";
-  paymentStatus: "pendiente" | "pagado";
+  paymentStatus: "pendiente" | "pagado" | "reembolsado";
   status: "pendiente" | "confirmada" | "completada" | "cancelada";
+  refundedAt?: string;
+  refundNote?: string;
   receiptImage?: string;
   createdAt: string;
 }

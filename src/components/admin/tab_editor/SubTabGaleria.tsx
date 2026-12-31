@@ -1,4 +1,4 @@
-import { ChangeEvent, useState } from "react";
+import { ChangeEvent, useEffect, useState } from "react";
 import { GalleryItem } from "../../../types/project";
 import { compressImageFile } from "./editorUtils";
 
@@ -26,6 +26,10 @@ export function SubTabGaleria({
 }) {
   const [items, setItems] = useState<GalleryItem[]>(gallery);
 
+  useEffect(() => {
+    setItems(gallery);
+  }, [gallery]);
+
   function handleAddCorte() {
     const newItem: GalleryItem = {
       id: `g-${Date.now()}`,
@@ -43,10 +47,35 @@ export function SubTabGaleria({
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
   }
 
-  function deleteItem(id: string) {
-    setItems((prev) =>
-      prev.filter((it) => it.id !== id).map((it, idx) => ({ ...it, order: idx + 1 }))
+  async function persistList(nextList: GalleryItem[], successMsg: string) {
+    setIsBusy(true);
+    setProgress(40, "Guardando cambios en galería...");
+    try {
+      await onSaveGallery(nextList, (pct, detail) => setProgress(pct, detail));
+      setItems(nextList);
+      showSaved(successMsg);
+    } catch (err) {
+      showError(
+        `Error al guardar galería: ${err instanceof Error ? err.message : "Error"}.`
+      );
+    } finally {
+      setTimeout(() => setProgress(0, ""), 600);
+      setIsBusy(false);
+    }
+  }
+
+  async function handleRemovePhoto(id: string) {
+    const updatedList = items.map((it) =>
+      it.id === id ? { ...it, imageUrl: undefined } : it
     );
+    await persistList(updatedList, "✓ Foto quitada de la tarjeta y guardada.");
+  }
+
+  async function handleDeleteItem(id: string) {
+    const updatedList = items
+      .filter((it) => it.id !== id)
+      .map((it, idx) => ({ ...it, order: idx + 1 }));
+    await persistList(updatedList, "✓ Tarjeta eliminada y galería actualizada.");
   }
 
   function moveItem(index: number, direction: -1 | 1) {
@@ -96,7 +125,7 @@ export function SubTabGaleria({
 
     setIsBusy(true);
     setProgress(5, `Subiendo ${files.length} foto(s) al carrusel...`);
-    let draft = [...items];
+    const draft = [...items];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -132,19 +161,7 @@ export function SubTabGaleria({
   }
 
   async function handleSaveAll() {
-    setIsBusy(true);
-    setProgress(50, "Guardando galería de cortes...");
-    try {
-      await onSaveGallery(items, (pct, detail) => setProgress(pct, detail));
-      showSaved("✓ Galería de cortes actualizada en la web.");
-    } catch (err) {
-      showError(
-        `Error al guardar galería: ${err instanceof Error ? err.message : "Error"}.`
-      );
-    } finally {
-      setTimeout(() => setProgress(0, ""), 600);
-      setIsBusy(false);
-    }
+    await persistList(items, "✓ Galería de cortes actualizada en la web.");
   }
 
   return (
@@ -203,8 +220,8 @@ export function SubTabGaleria({
               key={item.id}
               className="p-4 rounded-2xl bg-[#191919] border border-white/10 grid md:grid-cols-[120px_1fr_auto] gap-4 items-center"
             >
-              {/* MINIATURA + SUBIR FOTO */}
-              <div className="grid gap-2 justify-items-center">
+              {/* MINIATURA + SUBIR / QUITAR FOTO */}
+              <div className="grid gap-1.5 justify-items-center">
                 <div className="w-28 h-28 rounded-xl overflow-hidden bg-[#0a0a0a] border border-white/15 grid place-items-center">
                   {item.imageUrl ? (
                     <img
@@ -226,6 +243,16 @@ export function SubTabGaleria({
                     className="hidden"
                   />
                 </label>
+                {item.imageUrl && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleRemovePhoto(item.id)}
+                    className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-red-300 text-[10px] font-bold cursor-pointer"
+                  >
+                    Quitar foto
+                  </button>
+                )}
               </div>
 
               {/* DATOS DEL CORTE */}
@@ -289,7 +316,8 @@ export function SubTabGaleria({
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteItem(item.id)}
+                  disabled={isBusy}
+                  onClick={() => void handleDeleteItem(item.id)}
                   className="px-3 py-1 rounded-lg text-[11px] font-bold text-red-400 hover:bg-[#b91c1c]/20 cursor-pointer"
                 >
                   Borrar

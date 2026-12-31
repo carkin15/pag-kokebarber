@@ -16,7 +16,7 @@ export function BrandMark({
           <img
             src={logoUrl}
             alt={brandName}
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-contain object-center block"
           />
         ) : (
           <Icon name="crown" size={22} />

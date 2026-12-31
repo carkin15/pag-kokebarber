@@ -50,7 +50,7 @@ export function Hero({
             <img
               src={config.logoUrl}
               alt={config.brandName}
-              className="w-full h-full object-contain rounded-2xl"
+              className="w-full h-full object-contain object-center mx-auto my-auto block rounded-2xl"
             />
           ) : (
             <div className="text-center grid gap-3 justify-items-center p-6">
