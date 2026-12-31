@@ -1,8 +1,13 @@
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { GalleryItem } from "../../../types/project";
 import { compressImageFile } from "./editorUtils";
 
 type VisibilityFilter = "todos" | "visibles" | "ocultos";
+
+const PREVIEW_W = 280;
+const PREVIEW_H = Math.round(PREVIEW_W * (4.2 / 4)); // 294px (proporción exacta 4 / 4.2)
+const EXPORT_W = 800;
+const EXPORT_H = 840;
 
 export function SubTabGaleria({
   gallery,
@@ -31,12 +36,159 @@ export function SubTabGaleria({
   const [searchQuery, setSearchQuery] = useState("");
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>("todos");
 
+  // Estado del modal de encuadre/recorte
+  const [cropTargetId, setCropTargetId] = useState<string | null>(null);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [loadedCropImg, setLoadedCropImg] = useState<HTMLImageElement | null>(null);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropOffsetX, setCropOffsetX] = useState(0);
+  const [cropOffsetY, setCropOffsetY] = useState(0);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+
+  const cropDragStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(
+    null
+  );
+  const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   useEffect(() => {
     setItems(gallery);
     setSelectedId((prev) =>
       prev && gallery.some((item) => item.id === prev) ? prev : (gallery[0]?.id ?? null)
     );
   }, [gallery]);
+
+  function renderCropToCanvas(
+    canvas: HTMLCanvasElement | null,
+    img: HTMLImageElement,
+    width: number,
+    height: number,
+    zoom: number,
+    offsetX: number,
+    offsetY: number
+  ) {
+    if (!canvas) return;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#111111";
+    ctx.fillRect(0, 0, width, height);
+
+    const baseScale = Math.max(width / img.width, height / img.height);
+    const finalScale = baseScale * zoom;
+    const drawW = img.width * finalScale;
+    const drawH = img.height * finalScale;
+
+    const factor = width / PREVIEW_W;
+    const dx = (width - drawW) / 2 + offsetX * factor;
+    const dy = (height - drawH) / 2 + offsetY * factor;
+
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+  }
+
+  useEffect(() => {
+    if (!cropSrc) {
+      setLoadedCropImg(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      setLoadedCropImg(img);
+      setCropZoom(1);
+      setCropOffsetX(0);
+      setCropOffsetY(0);
+    };
+    img.onerror = () => {
+      showError("No se pudo abrir la imagen para encuadrar.");
+      setCropSrc(null);
+      setCropTargetId(null);
+    };
+    img.src = cropSrc;
+  }, [cropSrc, showError]);
+
+  useEffect(() => {
+    if (!loadedCropImg) return;
+    renderCropToCanvas(
+      cropCanvasRef.current,
+      loadedCropImg,
+      PREVIEW_W,
+      PREVIEW_H,
+      cropZoom,
+      cropOffsetX,
+      cropOffsetY
+    );
+  }, [loadedCropImg, cropZoom, cropOffsetX, cropOffsetY]);
+
+  function openCropModal(targetId: string, src: string) {
+    setCropTargetId(targetId);
+    setCropSrc(src);
+  }
+
+  function closeCropModal() {
+    setCropTargetId(null);
+    setCropSrc(null);
+    setLoadedCropImg(null);
+    setIsDraggingCrop(false);
+  }
+
+  function handleCropPointerDown(e: PointerEvent<HTMLCanvasElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingCrop(true);
+    cropDragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      ox: cropOffsetX,
+      oy: cropOffsetY,
+    };
+  }
+
+  function handleCropPointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    if (!isDraggingCrop || !cropDragStartRef.current) return;
+    const dx = e.clientX - cropDragStartRef.current.x;
+    const dy = e.clientY - cropDragStartRef.current.y;
+    setCropOffsetX(cropDragStartRef.current.ox + dx);
+    setCropOffsetY(cropDragStartRef.current.oy + dy);
+  }
+
+  function handleCropPointerUp() {
+    setIsDraggingCrop(false);
+    cropDragStartRef.current = null;
+  }
+
+  async function handleApplyCrop() {
+    if (!loadedCropImg || !cropTargetId) return;
+    setIsBusy(true);
+    setProgress(50, "Aplicando encuadre y guardando foto...");
+    try {
+      const exportCanvas = document.createElement("canvas");
+      renderCropToCanvas(
+        exportCanvas,
+        loadedCropImg,
+        EXPORT_W,
+        EXPORT_H,
+        cropZoom,
+        cropOffsetX,
+        cropOffsetY
+      );
+      const dataUrl = exportCanvas.toDataURL("image/webp", 0.88);
+      const updatedList = items.map((it) =>
+        it.id === cropTargetId ? { ...it, imageUrl: dataUrl } : it
+      );
+      await onSaveGallery(updatedList, (pct, detail) => setProgress(pct, detail));
+      setItems(updatedList);
+      closeCropModal();
+      showSaved("✓ Foto encuadrada y publicada en el carrusel.");
+    } catch (err) {
+      showError(
+        `Error al guardar foto encuadrada: ${err instanceof Error ? err.message : "Error"}.`
+      );
+    } finally {
+      setTimeout(() => setProgress(0, ""), 600);
+      setIsBusy(false);
+    }
+  }
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -119,7 +271,7 @@ export function SubTabGaleria({
     setItems(copy.map((it, idx) => ({ ...it, order: idx + 1 })));
   }
 
-  async function handleSinglePhotoUpload(id: string, e: ChangeEvent<HTMLInputElement>) {
+  function handleSinglePhotoSelect(id: string, e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -129,24 +281,14 @@ export function SubTabGaleria({
       return;
     }
 
-    setIsBusy(true);
-    setProgress(45, `Procesando foto: ${file.name}...`);
-    try {
-      const dataUrl = await compressImageFile(file, 800, 0.85);
-      const updatedList = items.map((it) =>
-        it.id === id ? { ...it, imageUrl: dataUrl } : it
-      );
-      await onSaveGallery(updatedList, (pct, detail) => setProgress(pct, detail));
-      setItems(updatedList);
-      showSaved("✓ Foto subida y publicada en el carrusel.");
-    } catch (err) {
-      showError(
-        `Error al subir foto: ${err instanceof Error ? err.message : "Error"}.`
-      );
-    } finally {
-      setTimeout(() => setProgress(0, ""), 600);
-      setIsBusy(false);
-    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        openCropModal(id, reader.result);
+      }
+    };
+    reader.onerror = () => showError(`Error al leer "${file.name}".`);
+    reader.readAsDataURL(file);
   }
 
   async function handleBatchUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -184,7 +326,9 @@ export function SubTabGaleria({
       await onSaveGallery(draft, (pct, detail) => setProgress(pct, detail));
       setItems(draft);
       if (lastAddedId) setSelectedId(lastAddedId);
-      showSaved(`✓ ${files.length} foto(s) agregadas al carrusel.`);
+      showSaved(
+        `✓ ${files.length} foto(s) agregadas. Usa "Encuadrar" en las que quieras centrar.`
+      );
     } catch (err) {
       showError(
         `Detenido al ${queuePercent}%: ${err instanceof Error ? err.message : "Error"}.`
@@ -208,7 +352,7 @@ export function SubTabGaleria({
             Galería de Cortes ({items.filter((i) => i.active).length} visibles en carrusel)
           </h2>
           <p className="text-xs text-[#a3a3a3]">
-            Elige una miniatura para editarla sin saturar la pantalla.
+            Elige una miniatura para editarla o centrar la foto del cliente.
           </p>
         </div>
 
@@ -310,7 +454,7 @@ export function SubTabGaleria({
                         : "border-white/10 hover:border-white/30"
                     }`}
                   >
-                    <div className="relative aspect-square w-full bg-[#0a0a0a] grid place-items-center overflow-hidden">
+                    <div className="relative aspect-[4/4.2] w-full bg-[#0a0a0a] grid place-items-center overflow-hidden">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
@@ -383,9 +527,9 @@ export function SubTabGaleria({
                   </div>
                 </div>
 
-                {/* FOTO */}
+                {/* FOTO + ENCUADRAR */}
                 <div className="flex items-center gap-4">
-                  <div className="w-24 h-24 rounded-xl overflow-hidden bg-[#0a0a0a] border border-white/15 grid place-items-center shrink-0">
+                  <div className="w-24 aspect-[4/4.2] rounded-xl overflow-hidden bg-[#0a0a0a] border border-white/15 grid place-items-center shrink-0">
                     {selectedItem.imageUrl ? (
                       <img
                         src={selectedItem.imageUrl}
@@ -403,19 +547,31 @@ export function SubTabGaleria({
                         type="file"
                         accept="image/*"
                         disabled={isBusy}
-                        onChange={(e) => void handleSinglePhotoUpload(selectedItem.id, e)}
+                        onChange={(e) => handleSinglePhotoSelect(selectedItem.id, e)}
                         className="hidden"
                       />
                     </label>
                     {selectedItem.imageUrl && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleRemovePhoto(selectedItem.id)}
-                        className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-red-300 font-bold cursor-pointer"
-                      >
-                        Quitar foto
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            openCropModal(selectedItem.id, selectedItem.imageUrl!)
+                          }
+                          className="px-3.5 py-1.5 rounded-xl bg-[#d4af37]/20 hover:bg-[#d4af37]/30 border border-[#d4af37]/50 text-[#d4af37] font-bold cursor-pointer"
+                        >
+                          Encuadrar foto
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleRemovePhoto(selectedItem.id)}
+                          className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-red-300 font-bold cursor-pointer"
+                        >
+                          Quitar foto
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -497,6 +653,93 @@ export function SubTabGaleria({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ENCUADRE DE FOTO (PROPORCIÓN EXACTA 4 / 4.2) */}
+      {cropSrc && loadedCropImg && (
+        <div
+          onClick={() => !isBusy && closeCropModal()}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#141414] border border-[#d4af37]/50 shadow-2xl p-6 grid gap-4 text-[#f5f5f5]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-bold">Encuadrar foto del corte</h3>
+                <p className="text-xs text-[#a3a3a3] mt-0.5">
+                  Arrastra para centrar al cliente y usa el zoom si lo necesitas.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={closeCropModal}
+                className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold cursor-pointer"
+              >
+                Cerrar ✕
+              </button>
+            </div>
+
+            <div className="relative mx-auto rounded-2xl overflow-hidden border border-[#d4af37]/60 bg-[#111111] select-none touch-none">
+              <canvas
+                ref={cropCanvasRef}
+                onPointerDown={handleCropPointerDown}
+                onPointerMove={handleCropPointerMove}
+                onPointerUp={handleCropPointerUp}
+                onPointerCancel={handleCropPointerUp}
+                style={{ width: `${PREVIEW_W}px`, height: `${PREVIEW_H}px` }}
+                className={`block ${isDraggingCrop ? "cursor-grabbing" : "cursor-grab"}`}
+              />
+            </div>
+
+            <label className="grid gap-1.5 text-xs font-bold text-[#c9b38c]">
+              Zoom: {cropZoom.toFixed(2)}x
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.02}
+                value={cropZoom}
+                onChange={(e) => setCropZoom(Number(e.target.value))}
+                className="accent-[#d4af37] cursor-pointer"
+              />
+            </label>
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setCropZoom(1);
+                  setCropOffsetX(0);
+                  setCropOffsetY(0);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+              >
+                Centrar
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={closeCropModal}
+                  className="px-4 py-2 rounded-xl bg-white/10 text-xs font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleApplyCrop()}
+                  className="button button-small"
+                >
+                  {isBusy ? "Guardando..." : "Aplicar y Guardar"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
