@@ -33,10 +33,8 @@ export const authService = {
       return authService.getCurrentUser();
     }
 
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) {
-      const cached = authService.getCurrentUser();
-      if (cached?.id === "local-admin") return cached;
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
       saveCurrentSession(null);
       return null;
     }
@@ -56,35 +54,14 @@ export const authService = {
   async signIn(params: {
     email: string;
     password: string;
-    adminEmail: string;
-    adminPassword: string;
-    barberName: string;
+    adminEmail?: string;
+    adminPassword?: string;
+    barberName?: string;
   }): Promise<AuthUserProfile> {
     const emailClean = params.email.trim().toLowerCase();
 
-    if (
-      emailClean === params.adminEmail.trim().toLowerCase() &&
-      params.password === params.adminPassword
-    ) {
-      if (hasSupabase && supabase) {
-        const { data } = await supabase.auth.signInWithPassword({
-          email: emailClean,
-          password: params.password,
-        });
-        if (data.user) {
-          const synced = await authService.syncSession();
-          if (synced) return synced;
-        }
-      }
-
-      const adminProfile: AuthUserProfile = {
-        id: "local-admin",
-        email: emailClean,
-        fullName: params.barberName || "Koke Barber",
-        role: "admin",
-      };
-      saveCurrentSession(adminProfile);
-      return adminProfile;
+    if (!emailClean || !params.password) {
+      throw new Error("Ingresa tu correo y contraseña.");
     }
 
     if (hasSupabase && supabase) {
@@ -94,14 +71,28 @@ export const authService = {
       });
 
       if (error || !data.user) {
-        throw new Error("Correo o contraseña incorrectos.");
+        throw new Error(
+          "Correo o contraseña incorrectos (verifica que el usuario exista en Supabase Auth)."
+        );
       }
 
-      const synced = await authService.syncSession();
-      if (synced) return synced;
+      const profile: AuthUserProfile = {
+        id: data.user.id,
+        email: data.user.email || emailClean,
+        fullName:
+          (data.user.user_metadata?.full_name as string) ||
+          params.barberName ||
+          "Koke Barber Admin",
+        role: "admin",
+      };
+
+      saveCurrentSession(profile);
+      return profile;
     }
 
-    throw new Error("Credenciales de administrador incorrectas.");
+    throw new Error(
+      "Supabase no está configurado en el archivo .env para iniciar sesión."
+    );
   },
 
   async sendPasswordReset(email: string): Promise<void> {

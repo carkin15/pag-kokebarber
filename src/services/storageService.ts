@@ -61,7 +61,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
   transbankCommerceCode: "",
   enableKhipu: false,
   khipuPaymentLink: "",
-  adminPassword: "admin123",
+  adminPassword: "",
 };
 
 export const DEFAULT_GALLERY: GalleryItem[] = [
@@ -163,7 +163,8 @@ export const DEFAULT_SERVICES: ServiceItem[] = [
 export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
   {
     id: "t1",
-    quote: "Excelente mano para los fades, súper puntual y el ambiente del local es de primera. Totalmente recomendado.",
+    quote:
+      "Excelente mano para los fades, súper puntual y el ambiente del local es de primera. Totalmente recomendado.",
     name: "Matías Contreras",
     detail: "Cliente frecuente",
     initials: "MC",
@@ -172,7 +173,8 @@ export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
   },
   {
     id: "t2",
-    quote: "El combo corte más barba con toalla caliente es otro nivel. Se toma el tiempo necesario para que quede perfecto.",
+    quote:
+      "El combo corte más barba con toalla caliente es otro nivel. Se toma el tiempo necesario para que quede perfecto.",
     name: "Sebastián Rojas",
     detail: "Combo Corte + Barba",
     initials: "SR",
@@ -181,7 +183,8 @@ export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
   },
   {
     id: "t3",
-    quote: "Fácil agendar por la página, llegas a tu hora y te atienden al tiro. Sin duda mi barbería fija.",
+    quote:
+      "Fácil agendar por la página, llegas a tu hora y te atienden al tiro. Sin duda mi barbería fija.",
     name: "Diego Morales",
     detail: "Cliente",
     initials: "DM",
@@ -216,6 +219,61 @@ function write<T>(key: string, data: T): void {
   window.dispatchEvent(new Event("kokebarber-storage-updated"));
 }
 
+async function deleteRemovedIds(table: string, currentIds: string[]): Promise<void> {
+  if (!hasSupabase || !supabase) return;
+  const { data: existingRows, error: selectError } = await supabase
+    .from(table)
+    .select("id");
+  if (selectError) throw new Error(selectError.message);
+
+  const keepSet = new Set(currentIds);
+  const removedIds = (existingRows || [])
+    .map((r: { id: string }) => r.id)
+    .filter((id) => !keepSet.has(id));
+
+  if (removedIds.length > 0) {
+    const { error: deleteError } = await supabase
+      .from(table)
+      .delete()
+      .in("id", removedIds);
+    if (deleteError) throw new Error(deleteError.message);
+  }
+}
+
+function mapBookingToRow(b: BookingItem) {
+  return {
+    id: b.id,
+    client_name: b.clientName,
+    phone: b.phone,
+    email: b.email,
+    date: b.date,
+    time: b.time,
+    count: b.count,
+    message: b.message,
+    selected_services: b.selectedServices || [],
+    total_price: b.totalPrice || 0,
+    deposit_amount: b.depositAmount || 0,
+    transfer_sender_name: b.transferSenderName || null,
+    payment_method: b.paymentMethod,
+    payment_status: b.paymentStatus,
+    status: b.status,
+    receipt_image: b.receiptImage || null,
+    created_at: b.createdAt,
+  };
+}
+
+function mapTestimonialToRow(t: TestimonialItem) {
+  return {
+    id: t.id,
+    quote: t.quote,
+    name: t.name,
+    detail: t.detail,
+    initials: t.initials,
+    approved: t.approved,
+    created_at: t.createdAt,
+  };
+}
+
 export const storageService = {
   async syncFromCloud(): Promise<void> {
     if (!hasSupabase || !supabase) return;
@@ -223,17 +281,30 @@ export const storageService = {
       const [cfgRes, galRes, srvRes, bookRes, testRes, metRes, holdsRes] =
         await Promise.all([
           supabase.from("site_config").select("data").eq("id", 1).maybeSingle(),
-          supabase.from("gallery_items").select("*").order("sort_order", { ascending: true }),
-          supabase.from("services_items").select("*").order("sort_order", { ascending: true }),
+          supabase
+            .from("gallery_items")
+            .select("*")
+            .order("sort_order", { ascending: true }),
+          supabase
+            .from("services_items")
+            .select("*")
+            .order("sort_order", { ascending: true }),
           supabase.from("bookings").select("*"),
           supabase.from("testimonials").select("*"),
           supabase.from("site_metrics").select("data").eq("id", 1).maybeSingle(),
-          supabase.from("booking_holds").select("*").gt("expires_at", new Date().toISOString()),
+          supabase
+            .from("booking_holds")
+            .select("*")
+            .gt("expires_at", new Date().toISOString()),
         ]);
 
-      if (cfgRes.data?.data) write(KEYS.CONFIG, { ...DEFAULT_CONFIG, ...cfgRes.data.data });
+      if (!cfgRes.error && cfgRes.data?.data) {
+        const sanitized = { ...cfgRes.data.data } as Partial<SiteConfig>;
+        delete sanitized.adminPassword;
+        write(KEYS.CONFIG, { ...DEFAULT_CONFIG, ...sanitized, adminPassword: "" });
+      }
 
-      if (galRes.data && galRes.data.length > 0) {
+      if (!galRes.error && galRes.data && galRes.data.length > 0) {
         const mapped: GalleryItem[] = galRes.data.map((r) => ({
           id: r.id,
           title: r.title,
@@ -245,11 +316,9 @@ export const storageService = {
           order: r.sort_order,
         }));
         write(KEYS.GALLERY, mapped);
-      } else {
-        await storageService.saveGallery(DEFAULT_GALLERY);
       }
 
-      if (srvRes.data && srvRes.data.length > 0) {
+      if (!srvRes.error && srvRes.data && srvRes.data.length > 0) {
         const mappedSrvs: ServiceItem[] = srvRes.data.map((s) => ({
           id: s.id,
           title: s.title,
@@ -260,11 +329,9 @@ export const storageService = {
           price: typeof s.price === "number" ? s.price : 0,
         }));
         write(KEYS.SERVICES, mappedSrvs);
-      } else {
-        await storageService.saveServices(DEFAULT_SERVICES);
       }
 
-      if (bookRes.data && bookRes.data.length > 0) {
+      if (!bookRes.error && bookRes.data) {
         const mappedBookings: BookingItem[] = bookRes.data.map((b) => ({
           id: b.id,
           clientName: b.client_name,
@@ -274,9 +341,12 @@ export const storageService = {
           time: b.time,
           count: b.count ?? 1,
           message: b.message || "",
-          selectedServices: Array.isArray(b.selected_services) ? b.selected_services : undefined,
+          selectedServices: Array.isArray(b.selected_services)
+            ? b.selected_services
+            : undefined,
           totalPrice: typeof b.total_price === "number" ? b.total_price : undefined,
-          depositAmount: typeof b.deposit_amount === "number" ? b.deposit_amount : undefined,
+          depositAmount:
+            typeof b.deposit_amount === "number" ? b.deposit_amount : undefined,
           transferSenderName: b.transfer_sender_name || undefined,
           paymentMethod: b.payment_method,
           paymentStatus: b.payment_status,
@@ -287,7 +357,7 @@ export const storageService = {
         write(KEYS.BOOKINGS, mappedBookings.reverse());
       }
 
-      if (testRes.data && testRes.data.length > 0) {
+      if (!testRes.error && testRes.data && testRes.data.length > 0) {
         const mappedTests: TestimonialItem[] = testRes.data.map((t) => ({
           id: t.id,
           quote: t.quote,
@@ -298,11 +368,9 @@ export const storageService = {
           createdAt: t.created_at,
         }));
         write(KEYS.TESTIMONIALS, mappedTests);
-      } else {
-        await storageService.saveTestimonials(DEFAULT_TESTIMONIALS);
       }
 
-      if (holdsRes.data) {
+      if (!holdsRes.error && holdsRes.data) {
         const mappedHolds: BookingHoldItem[] = holdsRes.data.map((h) => ({
           id: h.id,
           date: h.date,
@@ -314,44 +382,45 @@ export const storageService = {
         write(KEYS.HOLDS, mappedHolds);
       }
 
-      if (metRes.data?.data) write(KEYS.METRICS, metRes.data.data);
+      if (!metRes.error && metRes.data?.data) {
+        write(KEYS.METRICS, metRes.data.data);
+      }
     } catch (err) {
       console.warn("Modo offline/localStorage activo:", err);
     }
   },
 
-  getConfig: () => ({ ...DEFAULT_CONFIG, ...read<Partial<SiteConfig>>(KEYS.CONFIG, {}) }),
+  getConfig: () => ({
+    ...DEFAULT_CONFIG,
+    ...read<Partial<SiteConfig>>(KEYS.CONFIG, {}),
+    adminPassword: "",
+  }),
+
   saveConfig: async (cfg: SiteConfig): Promise<void> => {
-    write(KEYS.CONFIG, cfg);
+    const { adminPassword: _ignored, ...safeConfig } = cfg;
+    void _ignored;
+    const configToPersist: SiteConfig = { ...safeConfig, adminPassword: "" };
+
     if (hasSupabase && supabase) {
-      const { error } = await supabase.from("site_config").upsert({ id: 1, data: cfg });
+      const { error } = await supabase
+        .from("site_config")
+        .upsert({ id: 1, data: safeConfig });
       if (error) throw new Error(error.message);
     }
+
+    write(KEYS.CONFIG, configToPersist);
   },
 
   getGallery: () =>
-    read<GalleryItem[]>(KEYS.GALLERY, DEFAULT_GALLERY).sort((a, b) => a.order - b.order),
+    read<GalleryItem[]>(KEYS.GALLERY, DEFAULT_GALLERY).sort(
+      (a, b) => a.order - b.order
+    ),
+
   saveGallery: async (
     list: GalleryItem[],
     onProgress?: (percent: number, detail: string) => void
   ): Promise<void> => {
-    write(KEYS.GALLERY, list);
     if (hasSupabase && supabase) {
-      const currentIds = list.map((c) => c.id);
-
-      if (currentIds.length > 0) {
-        const { error: cleanupError } = await supabase
-          .from("gallery_items")
-          .delete()
-          .not("id", "in", `(${currentIds.map((id) => `"${id}"`).join(",")})`);
-        if (cleanupError) throw new Error(cleanupError.message);
-      } else {
-        const { error: delAllError } = await supabase.from("gallery_items").delete().neq("id", "");
-        if (delAllError) throw new Error(delAllError.message);
-        onProgress?.(100, "Galería vacía guardada.");
-        return;
-      }
-
       const rows = list.map((c) => ({
         id: c.id,
         title: c.title,
@@ -364,30 +433,35 @@ export const storageService = {
       }));
 
       const BATCH_SIZE = 3;
-      const totalBatches = Math.ceil(rows.length / BATCH_SIZE);
+      const totalBatches = Math.max(1, Math.ceil(rows.length / BATCH_SIZE));
 
       for (let i = 0; i < rows.length; i += BATCH_SIZE) {
         const batchIndex = Math.floor(i / BATCH_SIZE);
         const batch = rows.slice(i, i + BATCH_SIZE);
-        const pct = 50 + Math.round((batchIndex / totalBatches) * 45);
+        const pct = 30 + Math.round((batchIndex / totalBatches) * 55);
         onProgress?.(pct, `Subiendo lote ${batchIndex + 1} de ${totalBatches}...`);
 
         const { error } = await supabase.from("gallery_items").upsert(batch);
         if (error) throw new Error(error.message);
       }
 
+      onProgress?.(90, "Limpiando elementos eliminados...");
+      await deleteRemovedIds(
+        "gallery_items",
+        list.map((c) => c.id)
+      );
       onProgress?.(100, "¡100% guardado y verificado!");
     } else {
       onProgress?.(100, "Guardado localmente.");
     }
+
+    write(KEYS.GALLERY, list);
   },
 
   getServices: () => read<ServiceItem[]>(KEYS.SERVICES, DEFAULT_SERVICES),
+
   saveServices: async (list: ServiceItem[]): Promise<void> => {
-    write(KEYS.SERVICES, list);
     if (hasSupabase && supabase) {
-      const { error: delError } = await supabase.from("services_items").delete().neq("id", "");
-      if (delError) throw new Error(delError.message);
       if (list.length > 0) {
         const rows = list.map((s, idx) => ({
           id: s.id,
@@ -402,69 +476,72 @@ export const storageService = {
         const { error } = await supabase.from("services_items").upsert(rows);
         if (error) throw new Error(error.message);
       }
+
+      await deleteRemovedIds(
+        "services_items",
+        list.map((s) => s.id)
+      );
     }
+
+    write(KEYS.SERVICES, list);
   },
 
-  getTestimonials: () => read<TestimonialItem[]>(KEYS.TESTIMONIALS, DEFAULT_TESTIMONIALS),
+  getTestimonials: () =>
+    read<TestimonialItem[]>(KEYS.TESTIMONIALS, DEFAULT_TESTIMONIALS),
+
   saveTestimonials: async (list: TestimonialItem[]): Promise<void> => {
-    write(KEYS.TESTIMONIALS, list);
     if (hasSupabase && supabase) {
-      const { error: delError } = await supabase.from("testimonials").delete().neq("id", "");
-      if (delError) throw new Error(delError.message);
       if (list.length > 0) {
-        const rows = list.map((t) => ({
-          id: t.id,
-          quote: t.quote,
-          name: t.name,
-          detail: t.detail,
-          initials: t.initials,
-          approved: t.approved,
-          created_at: t.createdAt,
-        }));
+        const rows = list.map(mapTestimonialToRow);
         const { error } = await supabase.from("testimonials").upsert(rows);
         if (error) throw new Error(error.message);
       }
+
+      await deleteRemovedIds(
+        "testimonials",
+        list.map((t) => t.id)
+      );
     }
+
+    write(KEYS.TESTIMONIALS, list);
   },
+
   addTestimonial: (t: TestimonialItem) => {
+    const safeTestimonial: TestimonialItem = { ...t, approved: false };
     const current = storageService.getTestimonials();
-    void storageService.saveTestimonials([t, ...current]);
+    write(KEYS.TESTIMONIALS, [safeTestimonial, ...current]);
+    if (hasSupabase && supabase) {
+      void supabase
+        .from("testimonials")
+        .insert(mapTestimonialToRow(safeTestimonial));
+    }
   },
 
   getBookings: () => read<BookingItem[]>(KEYS.BOOKINGS, DEFAULT_BOOKINGS),
+
   saveBookings: async (list: BookingItem[]): Promise<void> => {
-    write(KEYS.BOOKINGS, list);
     if (hasSupabase && supabase) {
-      const { error: delError } = await supabase.from("bookings").delete().neq("id", "");
-      if (delError) throw new Error(delError.message);
       if (list.length > 0) {
-        const rows = list.map((b) => ({
-          id: b.id,
-          client_name: b.clientName,
-          phone: b.phone,
-          email: b.email,
-          date: b.date,
-          time: b.time,
-          count: b.count,
-          message: b.message,
-          selected_services: b.selectedServices || [],
-          total_price: b.totalPrice || 0,
-          deposit_amount: b.depositAmount || 0,
-          transfer_sender_name: b.transferSenderName || null,
-          payment_method: b.paymentMethod,
-          payment_status: b.paymentStatus,
-          status: b.status,
-          receipt_image: b.receiptImage || null,
-          created_at: b.createdAt,
-        }));
+        const rows = list.map(mapBookingToRow);
         const { error } = await supabase.from("bookings").upsert(rows);
         if (error) throw new Error(error.message);
       }
+
+      await deleteRemovedIds(
+        "bookings",
+        list.map((b) => b.id)
+      );
     }
+
+    write(KEYS.BOOKINGS, list);
   },
+
   addBooking: (b: BookingItem) => {
     const current = storageService.getBookings();
-    void storageService.saveBookings([b, ...current]);
+    write(KEYS.BOOKINGS, [b, ...current]);
+    if (hasSupabase && supabase) {
+      void supabase.from("bookings").insert(mapBookingToRow(b));
+    }
     void storageService.releaseBookingHold();
   },
 
