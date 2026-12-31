@@ -1,12 +1,14 @@
-import { PointerEvent, useEffect, useRef, useState } from "react";
+import { PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { GalleryItem } from "../../types/project";
 import { Icon } from "../common/Icon";
 
 const AUTOPLAY_INTERVAL_MS = 4000;
+const MAX_DOTS = 3;
 
 export function Gallery({ gallery }: { gallery: GalleryItem[] }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeDot, setActiveDot] = useState(0);
+  const [dotCount, setDotCount] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
   const isDraggingRef = useRef(false);
@@ -22,24 +24,60 @@ export function Gallery({ gallery }: { gallery: GalleryItem[] }) {
     return firstSlide ? firstSlide.offsetWidth + 22 : el.clientWidth;
   }
 
-  function scrollToSlide(index: number) {
+  const syncMetrics = useCallback(() => {
     const el = trackRef.current;
-    if (!el) return;
+    if (!el) {
+      setDotCount(0);
+      return;
+    }
+
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    if (maxScroll <= 4) {
+      setDotCount(0);
+      setActiveDot(0);
+      return;
+    }
+
     const stepWidth = getStepWidth();
+    const realPositions = stepWidth > 0 ? Math.round(maxScroll / stepWidth) + 1 : 2;
+    const nextDotCount = Math.min(MAX_DOTS, Math.max(2, realPositions));
+    setDotCount(nextDotCount);
+
+    const ratio = el.scrollLeft / maxScroll;
+    const nextActive = Math.round(ratio * (nextDotCount - 1));
+    setActiveDot(Math.min(nextDotCount - 1, Math.max(0, nextActive)));
+  }, []);
+
+  useEffect(() => {
+    syncMetrics();
+    window.addEventListener("resize", syncMetrics);
+    const id = window.setTimeout(syncMetrics, 150);
+    return () => {
+      window.removeEventListener("resize", syncMetrics);
+      window.clearTimeout(id);
+    };
+  }, [activeItems.length, syncMetrics]);
+
+  function scrollToDot(index: number) {
+    const el = trackRef.current;
+    if (!el || dotCount <= 1) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const targetLeft = (index / (dotCount - 1)) * maxScroll;
     el.scrollTo({
-      left: index * stepWidth,
+      left: targetLeft,
       behavior: "smooth",
     });
-    setActiveIndex(index);
+    setActiveDot(index);
   }
 
   function handleScroll() {
     const el = trackRef.current;
-    if (!el || activeItems.length === 0) return;
-    const stepWidth = getStepWidth();
-    if (stepWidth <= 0) return;
-    const idx = Math.round(el.scrollLeft / stepWidth);
-    setActiveIndex(Math.min(activeItems.length - 1, Math.max(0, idx)));
+    if (!el || dotCount <= 1) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    if (maxScroll <= 4) return;
+    const ratio = el.scrollLeft / maxScroll;
+    const nextActive = Math.round(ratio * (dotCount - 1));
+    setActiveDot(Math.min(dotCount - 1, Math.max(0, nextActive)));
   }
 
   useEffect(() => {
@@ -49,10 +87,12 @@ export function Gallery({ gallery }: { gallery: GalleryItem[] }) {
       const el = trackRef.current;
       if (!el) return;
 
-      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
-      if (atEnd) {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScroll <= 4) return;
+
+      if (el.scrollLeft >= maxScroll - 8) {
         el.scrollTo({ left: 0, behavior: "smooth" });
-        setActiveIndex(0);
+        setActiveDot(0);
         return;
       }
 
@@ -158,16 +198,16 @@ export function Gallery({ gallery }: { gallery: GalleryItem[] }) {
             ))}
           </div>
 
-          {activeItems.length > 1 && (
+          {dotCount > 1 && (
             <div className="flex items-center justify-center gap-2 mt-6">
-              {activeItems.map((item, idx) => (
+              {Array.from({ length: dotCount }, (_, idx) => (
                 <button
-                  key={item.id}
+                  key={idx}
                   type="button"
-                  onClick={() => scrollToSlide(idx)}
-                  aria-label={`Ir a foto ${idx + 1}`}
+                  onClick={() => scrollToDot(idx)}
+                  aria-label={`Ir a posición ${idx + 1} de ${dotCount}`}
                   className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                    activeIndex === idx
+                    activeDot === idx
                       ? "w-7 bg-[#b91c1c]"
                       : "w-2.5 bg-white/25 hover:bg-[#d4af37]"
                   }`}
