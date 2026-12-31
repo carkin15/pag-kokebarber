@@ -1,6 +1,8 @@
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import { GalleryItem } from "../../../types/project";
 import { compressImageFile } from "./editorUtils";
+
+type VisibilityFilter = "todos" | "visibles" | "ocultos";
 
 export function SubTabGaleria({
   gallery,
@@ -25,10 +27,35 @@ export function SubTabGaleria({
   showError: (msg: string) => void;
 }) {
   const [items, setItems] = useState<GalleryItem[]>(gallery);
+  const [selectedId, setSelectedId] = useState<string | null>(gallery[0]?.id ?? null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>("todos");
 
   useEffect(() => {
     setItems(gallery);
+    setSelectedId((prev) =>
+      prev && gallery.some((item) => item.id === prev) ? prev : (gallery[0]?.id ?? null)
+    );
   }, [gallery]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (visibilityFilter === "visibles" && !item.active) return false;
+      if (visibilityFilter === "ocultos" && item.active) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.badge.toLowerCase().includes(q)
+      );
+    });
+  }, [items, searchQuery, visibilityFilter]);
+
+  const selectedItem = items.find((it) => it.id === selectedId) ?? null;
+  const selectedIndex = selectedItem
+    ? items.findIndex((it) => it.id === selectedItem.id)
+    : -1;
 
   function handleAddCorte() {
     const newItem: GalleryItem = {
@@ -41,6 +68,9 @@ export function SubTabGaleria({
       order: items.length + 1,
     };
     setItems((prev) => [...prev, newItem]);
+    setSelectedId(newItem.id);
+    setSearchQuery("");
+    setVisibilityFilter("todos");
   }
 
   function updateItem(id: string, patch: Partial<GalleryItem>) {
@@ -76,6 +106,7 @@ export function SubTabGaleria({
       .filter((it) => it.id !== id)
       .map((it, idx) => ({ ...it, order: idx + 1 }));
     await persistList(updatedList, "✓ Tarjeta eliminada y galería actualizada.");
+    setSelectedId((prev) => (prev === id ? (updatedList[0]?.id ?? null) : prev));
   }
 
   function moveItem(index: number, direction: -1 | 1) {
@@ -126,6 +157,7 @@ export function SubTabGaleria({
     setIsBusy(true);
     setProgress(5, `Subiendo ${files.length} foto(s) al carrusel...`);
     const draft = [...items];
+    let lastAddedId: string | null = null;
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -134,8 +166,10 @@ export function SubTabGaleria({
       setProgress(pct, `Optimizando foto ${i + 1} de ${files.length}...`);
 
       const dataUrl = await compressImageFile(file, 800, 0.85);
+      const newId = `g-${Date.now()}-${i}`;
+      lastAddedId = newId;
       draft.push({
-        id: `g-${Date.now()}-${i}`,
+        id: newId,
         title: `Corte #${draft.length + 1}`,
         category: "Barbería",
         badge: "Nuevo",
@@ -149,6 +183,7 @@ export function SubTabGaleria({
     try {
       await onSaveGallery(draft, (pct, detail) => setProgress(pct, detail));
       setItems(draft);
+      if (lastAddedId) setSelectedId(lastAddedId);
       showSaved(`✓ ${files.length} foto(s) agregadas al carrusel.`);
     } catch (err) {
       showError(
@@ -165,15 +200,15 @@ export function SubTabGaleria({
   }
 
   return (
-    <div className="p-6 rounded-3xl bg-[#141414] border border-white/10 grid gap-6">
+    <div className="p-6 rounded-3xl bg-[#141414] border border-white/10 grid gap-5">
+      {/* CABECERA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl text-[#f5f5f5]">
             Galería de Cortes ({items.filter((i) => i.active).length} visibles en carrusel)
           </h2>
           <p className="text-xs text-[#a3a3a3]">
-            En computador se muestran 3 cortes por vista y en celular 1, deslizando de izquierda a
-            derecha.
+            Elige una miniatura para editarla sin saturar la pantalla.
           </p>
         </div>
 
@@ -208,123 +243,261 @@ export function SubTabGaleria({
         </div>
       </div>
 
+      {/* BARRA DE BÚSQUEDA + FILTROS */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar corte por nombre, categoría o etiqueta..."
+            className="w-full border border-white/15 bg-[#0a0a0a] rounded-xl pl-3.5 pr-9 py-2.5 text-xs text-[#f5f5f5] placeholder:text-[#737373]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#a3a3a3] hover:text-white cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {(["todos", "visibles", "ocultos"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setVisibilityFilter(f)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize cursor-pointer border transition ${
+                visibilityFilter === f
+                  ? "bg-[#b91c1c] text-white border-[#d4af37]/50"
+                  : "bg-[#191919] text-[#a3a3a3] border-white/10 hover:text-white"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {items.length === 0 ? (
         <div className="p-8 rounded-2xl border border-dashed border-white/20 text-center text-xs text-[#a3a3a3]">
-          No hay cortes en la galería. Usa <strong>+ Subir varias fotos</strong> para cargar tus
-          trabajos.
+          No hay cortes en la galería. Usa <strong>+ Subir varias fotos</strong> o{" "}
+          <strong>+ Nueva tarjeta</strong> para empezar.
         </div>
       ) : (
-        <div className="grid gap-4">
-          {items.map((item, idx) => (
-            <div
-              key={item.id}
-              className="p-4 rounded-2xl bg-[#191919] border border-white/10 grid md:grid-cols-[120px_1fr_auto] gap-4 items-center"
-            >
-              {/* MINIATURA + SUBIR / QUITAR FOTO */}
-              <div className="grid gap-1.5 justify-items-center">
-                <div className="w-28 h-28 rounded-xl overflow-hidden bg-[#0a0a0a] border border-white/15 grid place-items-center">
-                  {item.imageUrl ? (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      className="w-full h-full object-cover"
+        <div className="grid lg:grid-cols-[1.15fr_1fr] gap-5 items-start">
+          {/* CUADRÍCULA COMPACTA DE MINIATURAS */}
+          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3 max-h-[540px] overflow-y-auto pr-1">
+            {filteredItems.length === 0 ? (
+              <div className="sm:col-span-2 md:col-span-3 p-6 rounded-2xl border border-dashed border-white/15 text-center text-xs text-[#a3a3a3]">
+                No se encontraron cortes con ese filtro.
+              </div>
+            ) : (
+              filteredItems.map((item) => {
+                const isSelected = item.id === selectedId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedId(item.id)}
+                    className={`group rounded-2xl overflow-hidden border text-left transition cursor-pointer bg-[#191919] ${
+                      isSelected
+                        ? "border-[#d4af37] ring-2 ring-[#d4af37]/30"
+                        : "border-white/10 hover:border-white/30"
+                    }`}
+                  >
+                    <div className="relative aspect-square w-full bg-[#0a0a0a] grid place-items-center overflow-hidden">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                        />
+                      ) : (
+                        <span className="text-[11px] text-[#737373]">Sin foto</span>
+                      )}
+                      <span
+                        title={item.active ? "Visible" : "Oculto"}
+                        className={`absolute top-2 right-2 w-2.5 h-2.5 rounded-full border border-black/50 ${
+                          item.active ? "bg-emerald-400" : "bg-neutral-500"
+                        }`}
+                      />
+                      <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-bold text-[#d4af37]">
+                        #{String(item.order).padStart(2, "0")}
+                      </span>
+                    </div>
+                    <div className="p-2.5 grid gap-0.5">
+                      <strong className="text-xs text-[#f5f5f5] truncate">
+                        {item.title}
+                      </strong>
+                      <span className="text-[10px] text-[#a3a3a3] truncate">
+                        {item.category}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* EDITOR ÚNICO DEL CORTE SELECCIONADO */}
+          <div className="p-5 rounded-2xl bg-[#191919] border border-[#d4af37]/30 grid gap-4 lg:sticky lg:top-24">
+            {!selectedItem ? (
+              <div className="py-12 text-center text-xs text-[#a3a3a3]">
+                Selecciona una tarjeta a la izquierda para editarla.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#d4af37]">
+                      Editando corte #{String(selectedItem.order).padStart(2, "0")}
+                    </span>
+                    <h3 className="text-base font-bold text-[#f5f5f5] truncate">
+                      {selectedItem.title}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={selectedIndex <= 0}
+                      onClick={() => moveItem(selectedIndex, -1)}
+                      title="Mover antes"
+                      className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer disabled:opacity-30"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedIndex === -1 || selectedIndex >= items.length - 1}
+                      onClick={() => moveItem(selectedIndex, 1)}
+                      title="Mover después"
+                      className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer disabled:opacity-30"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </div>
+
+                {/* FOTO */}
+                <div className="flex items-center gap-4">
+                  <div className="w-24 h-24 rounded-xl overflow-hidden bg-[#0a0a0a] border border-white/15 grid place-items-center shrink-0">
+                    {selectedItem.imageUrl ? (
+                      <img
+                        src={selectedItem.imageUrl}
+                        alt={selectedItem.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-[#a3a3a3]">Sin foto</span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2 text-xs">
+                    <label className="px-3.5 py-2 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white font-bold cursor-pointer text-center">
+                      {selectedItem.imageUrl ? "Cambiar foto" : "Subir foto"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isBusy}
+                        onChange={(e) => void handleSinglePhotoUpload(selectedItem.id, e)}
+                        className="hidden"
+                      />
+                    </label>
+                    {selectedItem.imageUrl && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRemovePhoto(selectedItem.id)}
+                        className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-red-300 font-bold cursor-pointer"
+                      >
+                        Quitar foto
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* CAMPOS */}
+                <div className="grid gap-3 text-xs">
+                  <label className="grid gap-1 font-bold text-[#c9b38c]">
+                    Nombre del corte
+                    <input
+                      value={selectedItem.title}
+                      onChange={(e) =>
+                        updateItem(selectedItem.id, { title: e.target.value })
+                      }
+                      placeholder="Ej. Mid Fade Texturizado"
+                      className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] font-normal"
                     />
-                  ) : (
-                    <span className="text-[11px] text-[#a3a3a3]">Sin foto</span>
-                  )}
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="grid gap-1 font-bold text-[#c9b38c]">
+                      Categoría
+                      <input
+                        value={selectedItem.category}
+                        onChange={(e) =>
+                          updateItem(selectedItem.id, { category: e.target.value })
+                        }
+                        placeholder="Ej. Degradado"
+                        className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] font-normal"
+                      />
+                    </label>
+                    <label className="grid gap-1 font-bold text-[#c9b38c]">
+                      Etiqueta
+                      <input
+                        value={selectedItem.badge}
+                        onChange={(e) =>
+                          updateItem(selectedItem.id, { badge: e.target.value })
+                        }
+                        placeholder="Ej. Top Corte"
+                        className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#d4af37] font-normal"
+                      />
+                    </label>
+                  </div>
+                  <label className="grid gap-1 font-bold text-[#c9b38c]">
+                    Descripción
+                    <textarea
+                      rows={3}
+                      value={selectedItem.description}
+                      onChange={(e) =>
+                        updateItem(selectedItem.id, { description: e.target.value })
+                      }
+                      placeholder="Descripción breve del estilo"
+                      className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] font-normal"
+                    />
+                  </label>
                 </div>
-                <label className="px-2.5 py-1 rounded-lg bg-[#b91c1c] text-white text-[11px] font-bold cursor-pointer">
-                  {item.imageUrl ? "Cambiar foto" : "Subir foto"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={isBusy}
-                    onChange={(e) => void handleSinglePhotoUpload(item.id, e)}
-                    className="hidden"
-                  />
-                </label>
-                {item.imageUrl && (
+
+                {/* ACCIONES */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
                   <button
                     type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleRemovePhoto(item.id)}
-                    className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-red-300 text-[10px] font-bold cursor-pointer"
+                    onClick={() =>
+                      updateItem(selectedItem.id, { active: !selectedItem.active })
+                    }
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      selectedItem.active
+                        ? "bg-emerald-800 text-white"
+                        : "bg-white/10 text-[#a3a3a3]"
+                    }`}
                   >
-                    Quitar foto
-                  </button>
-                )}
-              </div>
-
-              {/* DATOS DEL CORTE */}
-              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
-                <input
-                  value={item.title}
-                  onChange={(e) => updateItem(item.id, { title: e.target.value })}
-                  placeholder="Nombre del corte (ej. Mid Fade)"
-                  className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] font-bold"
-                />
-                <input
-                  value={item.category}
-                  onChange={(e) => updateItem(item.id, { category: e.target.value })}
-                  placeholder="Categoría (ej. Degradado / Barba)"
-                  className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#c9b38c]"
-                />
-                <input
-                  value={item.badge}
-                  onChange={(e) => updateItem(item.id, { badge: e.target.value })}
-                  placeholder="Etiqueta (ej. Top Corte)"
-                  className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#d4af37]"
-                />
-                <input
-                  value={item.description}
-                  onChange={(e) => updateItem(item.id, { description: e.target.value })}
-                  placeholder="Descripción breve del estilo"
-                  className="border border-white/15 bg-[#0a0a0a] rounded-xl px-3 py-2 text-[#f5f5f5] sm:col-span-3"
-                />
-              </div>
-
-              {/* CONTROLES ORDEN / VISIBLE / BORRAR */}
-              <div className="flex md:flex-col items-center gap-1.5 justify-end">
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveItem(idx, -1)}
-                    className="w-8 h-8 rounded-lg bg-white/10 text-xs font-bold cursor-pointer disabled:opacity-30"
-                  >
-                    ↑
+                    {selectedItem.active ? "✓ Visible en web" : "Oculto en web"}
                   </button>
                   <button
                     type="button"
-                    disabled={idx === items.length - 1}
-                    onClick={() => moveItem(idx, 1)}
-                    className="w-8 h-8 rounded-lg bg-white/10 text-xs font-bold cursor-pointer disabled:opacity-30"
+                    disabled={isBusy}
+                    onClick={() => void handleDeleteItem(selectedItem.id)}
+                    className="px-3.5 py-2 rounded-xl bg-[#b91c1c]/20 hover:bg-[#b91c1c] text-red-300 hover:text-white text-xs font-bold cursor-pointer transition"
                   >
-                    ↓
+                    Borrar tarjeta
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => updateItem(item.id, { active: !item.active })}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                    item.active
-                      ? "bg-emerald-800 text-white"
-                      : "bg-white/10 text-[#a3a3a3]"
-                  }`}
-                >
-                  {item.active ? "Visible" : "Oculto"}
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleDeleteItem(item.id)}
-                  className="px-3 py-1 rounded-lg text-[11px] font-bold text-red-400 hover:bg-[#b91c1c]/20 cursor-pointer"
-                >
-                  Borrar
-                </button>
-              </div>
-            </div>
-          ))}
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>
