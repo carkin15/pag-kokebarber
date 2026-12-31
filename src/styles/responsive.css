@@ -1,0 +1,116 @@
+/* RESPONSIVE */
+@media (max-width: 980px) {
+  .nav-links {
+    position: fixed;
+    inset: 82px 0 auto;
+    background: var(--surface);
+    padding: 26px 30px 32px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    border-bottom: 1px solid var(--line);
+    transform: translateY(-130%);
+    transition: transform 0.3s;
+    z-index: -1;
+  }
+  .nav-links.open {
+    transform: translateY(0);
+  }
+  .menu-button {
+    display: block;
+  }
+  .hero {
+    grid-template-columns: 1fr;
+    padding-top: 130px;
+    text-align: center;
+  }
+  .hero-copy > p {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .hero-actions,
+  .trust-row {
+    justify-content: center;
+  }
+  .feature-grid,
+  .testimonial-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .feature-card:last-child,
+  .testimonial:last-child {
+    grid-column: 1 / -1;
+  }
+  .carousel-slide {
+    flex: 0 0 calc((100% - 22px) / 2);
+  }
+  .experience-panel,
+  .booking,
+  .contact-layout {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .timeline {
+    grid-template-columns: 1fr;
+  }
+  .footer-main {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .footer-cta {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .nav-wrap {
+    height: 72px;
+    padding: 0 18px;
+  }
+  .nav-links {
+    top: 72px;
+  }
+  .section {
+    padding: 72px 20px;
+  }
+  .section-heading {
+    display: block;
+    margin-bottom: 32px;
+  }
+  .section-heading > p {
+    margin-top: 14px;
+  }
+  .carousel-controls {
+    margin-top: 16px;
+  }
+  /* 1 tarjeta visible en celular */
+  .carousel-slide {
+    flex: 0 0 100%;
+  }
+  .feature-grid,
+  .testimonial-grid {
+    grid-template-columns: 1fr;
+  }
+  .feature-card:last-child,
+  .testimonial:last-child {
+    grid-column: auto;
+  }
+  .booking-form-card {
+    padding: 22px 18px 26px;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .form-grid .full {
+    grid-column: auto;
+  }
+  .footer-main {
+    grid-template-columns: 1fr 1fr;
+  }
+  .footer-main > div:first-child,
+  .footer-cta {
+    grid-column: 1 / -1;
+  }
+  .footer-bottom {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
