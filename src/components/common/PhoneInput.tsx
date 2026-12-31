@@ -8,7 +8,7 @@ interface PhoneInputProps {
 
 export function PhoneInput({ value, onChange }: PhoneInputProps) {
   return (
-    <div className="full grid gap-1.5 koke-phone">
+    <div className="grid gap-1.5 content-start koke-phone">
       <style>{`
         .koke-phone .react-international-phone-input-container {
           width: 100%;

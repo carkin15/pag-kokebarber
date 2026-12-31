@@ -527,7 +527,7 @@ export function Booking({
 
               <PhoneInput value={phone} onChange={setPhone} />
 
-              <label className="full">
+              <label className="content-start">
                 Correo electrónico
                 <input
                   required
